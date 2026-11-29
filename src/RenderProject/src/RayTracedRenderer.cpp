@@ -11,12 +11,19 @@ const float specularPower = 64;
 
 bool gouraud = false;
 bool phong = false;
-struct vertexColours {
-    std::array<Colour,3> colours;
+struct vertexLighting {
+    std::array<float,3> mults;
+    std::array<float,3> speculars;
     bool calculated = false;
 };
 
-std::vector<vertexColours> triangleVertexColours;
+struct updateTerms {
+    float mult;
+    float specular;
+    Colour colour;
+};
+
+std::vector<vertexLighting> triangleVertexLighting;
 
 void RayTracedRenderer::toggleGouraud(){
     phong = false;
@@ -81,41 +88,49 @@ IntersectionResult RayTracedRenderer::getClosestIntersection(glm::vec3 startingP
     return output;
 }
 
-// Colour updateColourIntensity(Colour initialColour, float distanceToLight, glm::vec3 cameraDirection, glm::vec3 lightDirection, glm::vec3 normalVector) {
-//     float distMult = 1.0f/(pi*distanceToLight*distanceToLight);
-//     float aoi = std::max(0.0f, glm::dot(lightDirection, normalVector));
-//     float specularSpread = 0.0f;
+Colour applyLighting(Colour inputColour, float mult, float specular) {
+    float newRed = std::min(255.0f, mult*inputColour.red+specular);
+    float newGreen = std::min(255.0f, mult*inputColour.green+specular);
+    float newBlue = std::min(255.0f, mult*inputColour.blue+specular);
+    return Colour(newRed, newGreen, newBlue);
+}
 
-//     if (aoi > 0.0f) {
-//         glm::vec3 outgoingLight = lightDirection - 2.0f*normalVector*(glm::dot(lightDirection, normalVector));
-//         specularSpread = std::pow(std::max(glm::dot(cameraDirection, outgoingLight), 0.0f), specularPower);
-//     }
+updateTerms updateColourIntensity(Colour initialColour, float distanceToLight, glm::vec3 cameraDirection, glm::vec3 lightDirection, glm::vec3 normalVector) {
+    float distMult = 1.0f/(pi*distanceToLight*distanceToLight);
+    float aoi = std::max(0.0f, glm::dot(lightDirection, normalVector));
+    float specularSpread = 0.0f;
 
-//     float mult = std::min(1.0f, lightScalar*distMult*aoi);
-//     float newRed = std::min(255.0f, mult*initialColour.red+(255*specularSpread*mult));
-//     float newGreen = std::min(255.0f, mult*initialColour.green+(255*specularSpread*mult));
-//     float newBlue = std::min(255.0f, mult*initialColour.blue+(255*specularSpread*mult));
-//     return Colour(newRed, newGreen, newBlue);
-// }
+    if (aoi > 0.0f) {
+        glm::vec3 outgoingLight = lightDirection - 2.0f*normalVector*(glm::dot(lightDirection, normalVector));
+        specularSpread = std::pow(std::max(glm::dot(cameraDirection, outgoingLight), 0.0f), specularPower);
+    }
 
-// void RayTracedRenderer::updateTriangleVertexInfo(RayTriangleIntersection &targetTriangle) {
-//     triangleVertexColours[targetTriangle.triangleIndex].calculated = true;
+    float mult = std::min(1.0f, lightScalar*distMult*aoi);
+    float specular = (255*specularSpread*mult);
+    Colour colour = applyLighting(initialColour, mult, specular);
+    updateTerms result; result.mult = mult; result.specular = specular; result.colour = colour;
+    return result;
+}
 
-//     for (int i = 0; i < 3; i++) {
-//         glm::vec3 rayDirection = glm::normalize(targetTriangle.intersectedTriangle.vertices[i] - cameraPosition);
-//         glm::vec3 pointToLight = lightPosition - targetTriangle.intersectedTriangle.vertices[i];
-//         triangleVertexColours[targetTriangle.triangleIndex].colours[i] = updateColourIntensity(targetTriangle.intersectedTriangle.colour, glm::length(pointToLight), glm::normalize(rayDirection), glm::normalize(pointToLight), vertexNormals[targetTriangle.triangleIndex][i]);
-//     }
-// }
+void RayTracedRenderer::updateTriangleVertexInfo(RayTriangleIntersection &targetTriangle) {
+    triangleVertexLighting[targetTriangle.triangleIndex].calculated = true;
 
-// Colour getGourardColour(std::array<Colour, 3> colours, glm::vec3 barycentricCoordinates) {
-//     float u = barycentricCoordinates[1];
-//     float v = barycentricCoordinates[2];
-//     float w = 1-u-v;
-//     float r = colours[0].red * w + colours[1].red * u + colours[2].red * v;
-//     float g = colours[0].green * w + colours[1].green * u + colours[2].green * v;
-//     float b = colours[0].blue * w + colours[1].blue * u + colours[2].blue * v;
-//     return Colour(r,g,b);
+    for (int i = 0; i < 3; i++) {
+        glm::vec3 rayDirection = glm::normalize(targetTriangle.intersectedTriangle.vertices[i] - cameraPosition);
+        glm::vec3 pointToLight = lightPosition - targetTriangle.intersectedTriangle.vertices[i];
+        updateTerms vertexInfo = updateColourIntensity(targetTriangle.intersectedTriangle.colour, glm::length(pointToLight), glm::normalize(rayDirection), glm::normalize(pointToLight), vertexNormals[targetTriangle.triangleIndex][i]);
+        triangleVertexLighting[targetTriangle.triangleIndex].mults[i] = vertexInfo.mult;
+        triangleVertexLighting[targetTriangle.triangleIndex].speculars[i] = vertexInfo.specular;
+    }
+}
+
+Colour getGourardColour(vertexLighting vertexInfo, glm::vec3 barycentricCoordinates, Colour inputColour) { //
+    float u = barycentricCoordinates[1];
+    float v = barycentricCoordinates[2];
+    float w = 1-u-v;
+    float mult = vertexInfo.mults[0] * w + vertexInfo.mults[1] * u + vertexInfo.mults[2] * v;
+    float specular = vertexInfo.speculars[0] * w + vertexInfo.speculars[1] * u + vertexInfo.speculars[2] * v;
+    return applyLighting(inputColour, mult, specular);
 }
 
 glm::vec3 getPhongNormal(glm::mat3 &vertexNormals, glm::vec3 barycentricCoordinates) {
@@ -130,7 +145,7 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
 
     switch (currentRendererType) {
         case (RAYTRACED):
-            if (gouraud) triangleVertexColours.assign(triangles.size(), vertexColours());
+            if (gouraud) triangleVertexLighting.assign(triangles.size(), vertexLighting());
             for (int y = 0; y < window.height; y++) {
                 for (int x = 0; x < window.width; x++) {
                     float u = (x - window.width  / 2.0f) / imagePlaneScaling;
@@ -168,18 +183,18 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
                         Colour c;
 
                         if (gouraud) {
-                            if (!triangleVertexColours[targetTriangle.triangleIndex].calculated){
+                            if (!triangleVertexLighting[targetTriangle.triangleIndex].calculated){
                                 updateTriangleVertexInfo(targetTriangle);
                             } 
 
-                            c = getGourardColour(triangleVertexColours[targetTriangle.triangleIndex].colours, targetTriangleBarycentricCoordinates);
+                            c = getGourardColour(triangleVertexLighting[targetTriangle.triangleIndex], targetTriangleBarycentricCoordinates, targetTriangle.intersectedTriangle.colour);
                         
                         } else if (phong) {
                             glm::vec3 interpolatedNormal = getPhongNormal(vertexNormals[targetTriangle.triangleIndex], targetTriangleBarycentricCoordinates);
-                            c = updateColourIntensity(targetTriangle.intersectedTriangle.colour, glm::length(pointToLight), glm::normalize(rayDirection), glm::normalize(pointToLight), interpolatedNormal); 
+                            c = updateColourIntensity(targetTriangle.intersectedTriangle.colour, glm::length(pointToLight), glm::normalize(rayDirection), glm::normalize(pointToLight), interpolatedNormal).colour; 
                         
                         } else {
-                            c = updateColourIntensity(targetTriangle.intersectedTriangle.colour, glm::length(pointToLight), glm::normalize(rayDirection), glm::normalize(pointToLight), targetTriangle.intersectedTriangle.normal);
+                            c = updateColourIntensity(targetTriangle.intersectedTriangle.colour, glm::length(pointToLight), glm::normalize(rayDirection), glm::normalize(pointToLight), targetTriangle.intersectedTriangle.normal).colour;
                         }
 
                         //if in shadow
