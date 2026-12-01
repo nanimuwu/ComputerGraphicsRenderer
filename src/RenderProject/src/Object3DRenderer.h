@@ -31,6 +31,7 @@ class Object3DRenderer: public RasterisedRenderer {
       void rotateCamera(direction d);
       void setLookAt(bool value, glm::vec3 targetCentre);
       bool getLookAt();
+      void resetVariables();
    private:
       Colour getColour(std::ifstream &mtlFile, std::string targetColour, std::string objPath);
       void getVertexNormals();

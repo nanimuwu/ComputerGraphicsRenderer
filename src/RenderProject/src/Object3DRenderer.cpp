@@ -5,6 +5,22 @@
 #include <CanvasTriangle.h>
 #include <algorithm>
 
+void Object3DRenderer::resetVariables() {
+    triangles.clear();
+    vertexNormals.clear(); 
+    palette.clear();
+    textures.clear();
+    //make sure these match the defaults
+    cameraPosition = glm::vec3(0.0, 0.0, 4.0);
+    imagePlaneScaling = 160; 
+    focalLength = 2.0;
+    cameraOrientation = glm::mat3({1,0,0}, {0,1,0}, {0,0,1});
+    lightPosition = glm::vec3(0.0, 0.8, 1.7);
+    vertical = glm::vec3(0.0 ,1.0 ,0.0);
+    lookAtCentre = glm::vec3(0.0, 0.0, 0.0);
+    lookAt = false;
+}
+
 
 Colour Object3DRenderer::getColour(std::ifstream &mtlFile, std::string targetColour, std::string objPath) {
 

@@ -45,6 +45,7 @@ void transformCamera(RayTracedRenderer* currentRenderer, direction d){
 
 void toggleLookAt() {
 	currentRenderer->setLookAt(!(currentRenderer->getLookAt()), glm::vec3(0.0, 0.0, 0.0));
+	std::cout<<"Look at" <<currentRenderer->getLookAt()<<std::endl;
 }
 
 void changeRenderer(rendererType renderType) {
@@ -57,6 +58,16 @@ void changeGouraud() {
 
 void changePhong() {
 	currentRenderer->togglePhong();
+}
+
+void toggleShadowTypes() {
+	currentRenderer->toggleHardShadows();
+}
+
+void resetScene() {
+	currentRenderer->resetVariables();
+	loadObj(currentRenderer, "./src/models/textured-cornell-box/textured-cornell-box.obj",0.35, glm::vec3(0));
+	loadObj(currentRenderer, "./src/models/sphere/sphere.obj",0.35, glm::vec3(-0.5,-1.0,0.5));
 }
 
 void handleEvent(SDL_Event event, DrawingWindow &window) {
@@ -80,6 +91,8 @@ void handleEvent(SDL_Event event, DrawingWindow &window) {
 		else if (event.key.keysym.sym == SDLK_5) changePhong();		
 
 		else if (event.key.keysym.sym == SDLK_l) toggleLookAt();
+		else if (event.key.keysym.sym == SDLK_h) toggleShadowTypes();
+		else if (event.key.keysym.sym == SDLK_c) resetScene();
 		else if (event.key.keysym.sym == SDLK_TAB) savingFrames = !savingFrames;
 		else if (event.key.keysym.sym == SDLK_RETURN) window.toggleFullscreen();
 	}
@@ -88,8 +101,7 @@ void handleEvent(SDL_Event event, DrawingWindow &window) {
 int main(int argc, char *argv[]) {
 	SDL_Event event;
 	changeRenderer(RASTERISED);
-	loadObj(currentRenderer, "./src/models/textured-cornell-box/textured-cornell-box.obj",0.35, glm::vec3(0));
-	loadObj(currentRenderer, "./src/models/sphere/sphere.obj",0.35, glm::vec3(-0.5,-1.0,0.5));
+	resetScene();
 	while (true) {
 		// We MUST poll for events - otherwise the window will freeze !
 		if (window.pollForInputEvents(event)) handleEvent(event, window);
@@ -102,7 +114,8 @@ int main(int argc, char *argv[]) {
 			while(paddedCounter.length() < 6) paddedCounter = "0" + paddedCounter;
 			// Use whichever image file format works best on your platform (comment out the one you don't need)
 			window.savePPM("saved-frames", paddedCounter + ".ppm");
-			window.saveBMP("saved-frames", paddedCounter + ".bmp");
+			// window.saveBMP("saved-frames", paddedCounter + ".bmp");
+			std::cout << "frame "<< frameCounter << " updated" << std::endl;
 			frameCounter++;
 		}
 	}
