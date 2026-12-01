@@ -230,6 +230,10 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
 
                         float side = 1.0f;
                         if (glm::dot(targetTriangle.intersectedTriangle.normal, rayDirection) > 0.0f) side = -1.0f;
+
+                        if (phong) {
+                            targetTriangle.intersectedTriangle.normal = side * getPhongNormal(vertexNormals[targetTriangle.triangleIndex], targetTriangleBarycentricCoordinates);
+                        }
                         
                         if (fullMirror) {
                             mirrorOrigin = targetTriangle.intersectionPoint;
@@ -280,11 +284,10 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
                                 } 
                                 c = getGourardColour(triangleVertexLighting[targetTriangle.triangleIndex], targetTriangleBarycentricCoordinates, targetTriangle.intersectedTriangle.colour);
                             }
-                        } else if (phong) {
-                            glm::vec3 interpolatedNormal = side * getPhongNormal(vertexNormals[targetTriangle.triangleIndex], targetTriangleBarycentricCoordinates);
-                            c = updateColourIntensity(targetTriangle.intersectedTriangle.colour, glm::length(pointToLight), glm::normalize(rayDirection), glm::normalize(pointToLight), interpolatedNormal).colour; 
-                        
                         } else {
+                            if (phong) {
+                                side = 1.0f; // since we already multiplied by side in the phong part above, we have to not flip the normal direction
+                            }
                             c = updateColourIntensity(targetTriangle.intersectedTriangle.colour, glm::length(pointToLight), glm::normalize(rayDirection), glm::normalize(pointToLight), side * targetTriangle.intersectedTriangle.normal).colour;
                         }
 
