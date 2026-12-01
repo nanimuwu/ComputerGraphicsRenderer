@@ -11,6 +11,7 @@ const float specularPower = 64;
 
 bool gouraud = false;
 bool phong = false;
+bool hardShadows = true;
 struct vertexLighting {
     std::array<float,3> mults;
     std::array<float,3> speculars;
@@ -28,15 +29,31 @@ std::vector<vertexLighting> triangleVertexLighting;
 void RayTracedRenderer::toggleGouraud(){
     phong = false;
     gouraud = !gouraud; 
+    std::cout<<"Gouraud "<<gouraud<<std::endl;
 }
 
 void RayTracedRenderer::togglePhong(){
     gouraud = false;
     phong = !phong; 
+    std::cout<<"Phong "<<phong<<std::endl;
+}
+
+void RayTracedRenderer::toggleHardShadows(){
+    hardShadows = !hardShadows;
+    std::cout<<"Hard shadows "<<hardShadows<<std::endl;
 }
 
 void RayTracedRenderer::setRenderType(rendererType renderType) {
     currentRendererType = renderType;
+    std::cout<<"Renderer "<<renderType<<std::endl;
+}
+
+void RayTracedRenderer::resetVariables() {
+    Object3DRenderer::resetVariables();
+    gouraud = false;
+    phong = false;
+    hardShadows = true;
+    triangleVertexLighting.clear();
 }
 
 Colour getTexturePixelColour(TexturePoint t0, TexturePoint t1, TexturePoint t2, glm::vec3 barycentricCoordinate, TextureMap &tMap) {
@@ -176,6 +193,10 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
                         glm::vec3 pointToLight = lightPosition - targetTriangle.intersectionPoint;
                         IntersectionResult lightIntersectionResult = getClosestIntersection(targetTriangle.intersectionPoint, glm::normalize(pointToLight));
                         RayTriangleIntersection lightIntersection = lightIntersectionResult.targetTriangle;
+
+                        float side = 1.0f;
+                        if (glm::dot(targetTriangle.intersectedTriangle.normal, rayDirection) > 0.0f) side = -1.0f;
+                        
                         Colour minColour = Colour(
                                     0.1 * targetTriangle.intersectedTriangle.colour.red,
                                     0.1 * targetTriangle.intersectedTriangle.colour.green,
@@ -183,22 +204,24 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
                         Colour c;
 
                         if (gouraud) {
-                            if (!triangleVertexLighting[targetTriangle.triangleIndex].calculated){
-                                updateTriangleVertexInfo(targetTriangle);
-                            } 
-
-                            c = getGourardColour(triangleVertexLighting[targetTriangle.triangleIndex], targetTriangleBarycentricCoordinates, targetTriangle.intersectedTriangle.colour);
-                        
+                            if (side < 0.0f) {
+                                c = minColour;
+                            } else {
+                                if (!triangleVertexLighting[targetTriangle.triangleIndex].calculated){
+                                    updateTriangleVertexInfo(targetTriangle);
+                                } 
+                                c = getGourardColour(triangleVertexLighting[targetTriangle.triangleIndex], targetTriangleBarycentricCoordinates, targetTriangle.intersectedTriangle.colour);
+                            }
                         } else if (phong) {
-                            glm::vec3 interpolatedNormal = getPhongNormal(vertexNormals[targetTriangle.triangleIndex], targetTriangleBarycentricCoordinates);
+                            glm::vec3 interpolatedNormal = side * getPhongNormal(vertexNormals[targetTriangle.triangleIndex], targetTriangleBarycentricCoordinates);
                             c = updateColourIntensity(targetTriangle.intersectedTriangle.colour, glm::length(pointToLight), glm::normalize(rayDirection), glm::normalize(pointToLight), interpolatedNormal).colour; 
                         
                         } else {
-                            c = updateColourIntensity(targetTriangle.intersectedTriangle.colour, glm::length(pointToLight), glm::normalize(rayDirection), glm::normalize(pointToLight), targetTriangle.intersectedTriangle.normal).colour;
+                            c = updateColourIntensity(targetTriangle.intersectedTriangle.colour, glm::length(pointToLight), glm::normalize(rayDirection), glm::normalize(pointToLight), side * targetTriangle.intersectedTriangle.normal).colour;
                         }
 
-                        //if in shadow
-                        if ((lightIntersection.triangleIndex != -1) && (lightIntersection.distanceFromCamera < glm::length(pointToLight))) {
+                        //if in hard shadow
+                        if (hardShadows && (lightIntersection.triangleIndex != -1) && (lightIntersection.distanceFromCamera < glm::length(pointToLight))) {
                             c = minColour;
                         }
                        

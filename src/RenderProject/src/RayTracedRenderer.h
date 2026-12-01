@@ -13,6 +13,8 @@ class RayTracedRenderer: public Object3DRenderer {
         void setRenderType(rendererType renderType);
         void toggleGouraud();
         void togglePhong();
+        void toggleHardShadows();
+        void resetVariables();
     private:
         IntersectionResult getClosestIntersection(glm::vec3 startingPoint, glm::vec3 rayDirection);
         void updateTriangleVertexInfo(RayTriangleIntersection &targetTriangle);
