@@ -18,6 +18,6 @@ class RayTracedRenderer: public Object3DRenderer {
     private:
         void generateSampleLightingPoints();
         IntersectionResult getClosestIntersection(glm::vec3 startingPoint, glm::vec3 rayDirection);
-        void updateTriangleVertexInfo(RayTriangleIntersection &targetTriangle);
+        void updateTriangleVertexInfo(RayTriangleIntersection &targetTriangle, glm::vec3 rayOrigin);
         float softShadowLighting(glm::vec3 targetPoint);
 };

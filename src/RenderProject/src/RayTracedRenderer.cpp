@@ -131,13 +131,17 @@ Colour applyLighting(Colour inputColour, float mult, float specular) {
     return Colour(newRed, newGreen, newBlue);
 }
 
+glm::vec3 getBouncedLightDirection(glm::vec3 lightDirection, glm::vec3 normalVector) {
+    return glm::vec3(lightDirection - 2.0f*normalVector*(glm::dot(lightDirection, normalVector)));
+}
+
 updateTerms updateColourIntensity(Colour initialColour, float distanceToLight, glm::vec3 cameraDirection, glm::vec3 lightDirection, glm::vec3 normalVector) {
     float distMult = 1.0f/(pi*distanceToLight*distanceToLight);
     float aoi = std::max(0.0f, glm::dot(lightDirection, normalVector));
     float specularSpread = 0.0f;
 
     if (aoi > 0.0f) {
-        glm::vec3 outgoingLight = lightDirection - 2.0f*normalVector*(glm::dot(lightDirection, normalVector));
+        glm::vec3 outgoingLight = getBouncedLightDirection(lightDirection, normalVector);
         specularSpread = std::pow(std::max(glm::dot(cameraDirection, outgoingLight), 0.0f), specularPower);
     }
 
@@ -148,11 +152,11 @@ updateTerms updateColourIntensity(Colour initialColour, float distanceToLight, g
     return result;
 }
 
-void RayTracedRenderer::updateTriangleVertexInfo(RayTriangleIntersection &targetTriangle) {
+void RayTracedRenderer::updateTriangleVertexInfo(RayTriangleIntersection &targetTriangle, glm::vec3 rayOrigin) {
     triangleVertexLighting[targetTriangle.triangleIndex].calculated = true;
 
     for (int i = 0; i < 3; i++) {
-        glm::vec3 rayDirection = glm::normalize(targetTriangle.intersectedTriangle.vertices[i] - cameraPosition);
+        glm::vec3 rayDirection = glm::normalize(targetTriangle.intersectedTriangle.vertices[i] - rayOrigin);
         glm::vec3 pointToLight = lightPosition - targetTriangle.intersectedTriangle.vertices[i];
         updateTerms vertexInfo = updateColourIntensity(targetTriangle.intersectedTriangle.colour, glm::length(pointToLight), glm::normalize(rayDirection), glm::normalize(pointToLight), vertexNormals[targetTriangle.triangleIndex][i]);
         triangleVertexLighting[targetTriangle.triangleIndex].mults[i] = vertexInfo.mult;
@@ -209,16 +213,14 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
                     
                     //if hit triangle
                     if (targetTriangle.triangleIndex != -1) {
-
-                        std::array<TexturePoint, 3> &tP = targetTriangle.intersectedTriangle.texturePoints;
-                        const TexturePoint originTexturePoint(0,0);
-                        if (!(tP[0].x == originTexturePoint.x && tP[0].y == originTexturePoint.y &&
-                            tP[1].x == originTexturePoint.x && tP[1].y == originTexturePoint.y &&
-                            tP[2].x == originTexturePoint.x && tP[2].y == originTexturePoint.y)) {
-                                auto targetTexture = textures.find(targetTriangle.intersectedTriangle.colour.name);
-                                if (targetTexture != textures.end()){
-                                    TextureMap &map = targetTexture->second;
-                                    targetTriangle.intersectedTriangle.colour = getTexturePixelColour(tP[0], tP[1], tP[2], targetTriangleBarycentricCoordinates, map); 
+                        
+                        bool fullMirror(false);
+                        glm::vec3 mirrorOrigin;
+                        //check for mirror
+                        auto targetMirror = reflectives.find(targetTriangle.intersectedTriangle.colour.name);
+                        if (targetMirror!=reflectives.end()) {
+                            if (targetMirror->second == "mirror") {
+                                fullMirror = true;
                             }
                         }
 
@@ -229,18 +231,52 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
                         float side = 1.0f;
                         if (glm::dot(targetTriangle.intersectedTriangle.normal, rayDirection) > 0.0f) side = -1.0f;
                         
+                        if (fullMirror) {
+                            mirrorOrigin = targetTriangle.intersectionPoint;
+                            rayDirection = getBouncedLightDirection(rayDirection, targetTriangle.intersectedTriangle.normal);
+                            intersection = getClosestIntersection(mirrorOrigin, rayDirection);
+                            targetTriangle = intersection.targetTriangle;
+                            targetTriangleBarycentricCoordinates = intersection.barycentric;
+                            pointToLight = lightPosition - targetTriangle.intersectionPoint;
+                            lightIntersectionResult = getClosestIntersection(targetTriangle.intersectionPoint, glm::normalize(pointToLight));
+                            lightIntersection = lightIntersectionResult.targetTriangle;
+                            if (glm::dot(targetTriangle.intersectedTriangle.normal, rayDirection) > 0.0f) {
+                                side = -1.0f; 
+                            } else {
+                                side = 1.0f;
+                            }
+                        }
+                        
                         Colour minColour = Colour(
                                     0.1 * targetTriangle.intersectedTriangle.colour.red,
                                     0.1 * targetTriangle.intersectedTriangle.colour.green,
                                     0.1 * targetTriangle.intersectedTriangle.colour.blue);
                         Colour c;
 
+
+                        //check for texture
+                        std::array<TexturePoint, 3> &tP = targetTriangle.intersectedTriangle.texturePoints;
+                        const TexturePoint originTexturePoint(0,0); //kinda redundant because as you can see after i can just do == 0 but this is more readable
+                        if (!(tP[0].x == originTexturePoint.x && tP[0].y == originTexturePoint.y &&
+                            tP[1].x == originTexturePoint.x && tP[1].y == originTexturePoint.y &&
+                            tP[2].x == originTexturePoint.x && tP[2].y == originTexturePoint.y)) {
+                                auto targetTexture = textures.find(targetTriangle.intersectedTriangle.colour.name);
+                                if (targetTexture != textures.end()){
+                                    TextureMap &map = targetTexture->second;
+                                    targetTriangle.intersectedTriangle.colour = getTexturePixelColour(tP[0], tP[1], tP[2], targetTriangleBarycentricCoordinates, map); 
+                            }
+                        }
+
                         if (gouraud) {
                             if (side < 0.0f) {
                                 c = minColour;
                             } else {
                                 if (!triangleVertexLighting[targetTriangle.triangleIndex].calculated){
-                                    updateTriangleVertexInfo(targetTriangle);
+                                    if (!fullMirror) {
+                                        updateTriangleVertexInfo(targetTriangle, cameraPosition);
+                                    } else {
+                                        updateTriangleVertexInfo(targetTriangle, mirrorOrigin);
+                                    }
                                 } 
                                 c = getGourardColour(triangleVertexLighting[targetTriangle.triangleIndex], targetTriangleBarycentricCoordinates, targetTriangle.intersectedTriangle.colour);
                             }

@@ -10,7 +10,8 @@ void Object3DRenderer::resetVariables() {
     vertexNormals.clear(); 
     palette.clear();
     textures.clear();
-    //make sure these match the defaults
+    reflectives.clear();
+    //make sure the below match the defaults
     cameraPosition = glm::vec3(0.0, 0.0, 4.0);
     imagePlaneScaling = 160; 
     focalLength = 2.0;
@@ -48,6 +49,8 @@ Colour Object3DRenderer::getColour(std::ifstream &mtlFile, std::string targetCol
                         int pos = objPath.find_last_of('/');
                         std::string pathOrigin = objPath.substr(0, pos+1);
                         textures.emplace(targetColour, TextureMap(pathOrigin + splitOutput[1]));
+                    } else if (splitOutput[0] == "mirror") {
+                        reflectives.emplace(targetColour, splitOutput[1]);
                     }
                 }
 			}
@@ -100,7 +103,7 @@ void Object3DRenderer::getVertexNormals() {
     }
 }
 
-void Object3DRenderer::readOBJfile(std::string objPath, float scale, glm::vec3 offset) { //offset is unscaled
+void Object3DRenderer::readOBJfile(std::string objPath, float scale, glm::vec3 offset) { //offset is post-scaled, world offset
 	std::ifstream obj(objPath);
 	std::ifstream mtl;
 	std::string lineRead;
