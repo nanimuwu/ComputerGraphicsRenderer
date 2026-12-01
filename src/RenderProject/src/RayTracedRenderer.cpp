@@ -14,6 +14,8 @@ const int lightingPoints = 30;
 bool gouraud = false;
 bool phong = false;
 bool hardShadows = true;
+bool bokeh = false;
+bool mirrors = false;
 struct vertexLighting {
     std::array<float,3> mults;
     std::array<float,3> speculars;
@@ -62,6 +64,16 @@ void RayTracedRenderer::toggleHardShadows(){
     std::cout<<"Hard shadows "<<hardShadows<<std::endl;
 }
 
+void RayTracedRenderer::toggleMirrors(){
+    mirrors = !mirrors;
+    std::cout<<"Mirrors "<<mirrors<<std::endl;
+}
+
+void RayTracedRenderer::toggleBokeh(){
+    bokeh = !bokeh;
+    std::cout<<"Bokeh "<<bokeh<<std::endl;
+}
+
 void RayTracedRenderer::setRenderType(rendererType renderType) {
     currentRendererType = renderType;
     std::cout<<"Renderer "<<renderType<<std::endl;
@@ -73,6 +85,7 @@ void RayTracedRenderer::resetVariables() {
     phong = false;
     hardShadows = true;
     triangleVertexLighting.clear();
+    std::cout << "Reset variables" << std::endl;
 }
 
 Colour getTexturePixelColour(TexturePoint t0, TexturePoint t1, TexturePoint t2, glm::vec3 barycentricCoordinate, TextureMap &tMap) {
@@ -235,7 +248,7 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
                             targetTriangle.intersectedTriangle.normal = side * getPhongNormal(vertexNormals[targetTriangle.triangleIndex], targetTriangleBarycentricCoordinates);
                         }
                         
-                        if (fullMirror) {
+                        if (fullMirror && mirrors) {
                             mirrorOrigin = targetTriangle.intersectionPoint;
                             rayDirection = getBouncedLightDirection(rayDirection, targetTriangle.intersectedTriangle.normal);
                             intersection = getClosestIntersection(mirrorOrigin, rayDirection);
@@ -250,14 +263,7 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
                                 side = 1.0f;
                             }
                         }
-                        
-                        Colour minColour = Colour(
-                                    0.1 * targetTriangle.intersectedTriangle.colour.red,
-                                    0.1 * targetTriangle.intersectedTriangle.colour.green,
-                                    0.1 * targetTriangle.intersectedTriangle.colour.blue);
-                        Colour c;
-
-
+                    
                         //check for texture
                         std::array<TexturePoint, 3> &tP = targetTriangle.intersectedTriangle.texturePoints;
                         const TexturePoint originTexturePoint(0,0); //kinda redundant because as you can see after i can just do == 0 but this is more readable
@@ -270,6 +276,12 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
                                     targetTriangle.intersectedTriangle.colour = getTexturePixelColour(tP[0], tP[1], tP[2], targetTriangleBarycentricCoordinates, map); 
                             }
                         }
+
+                        Colour minColour = Colour(
+                                    0.1 * targetTriangle.intersectedTriangle.colour.red,
+                                    0.1 * targetTriangle.intersectedTriangle.colour.green,
+                                    0.1 * targetTriangle.intersectedTriangle.colour.blue);
+                        Colour c;
 
                         if (gouraud) {
                             if (side < 0.0f) {

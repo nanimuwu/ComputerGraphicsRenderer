@@ -14,6 +14,8 @@ class RayTracedRenderer: public Object3DRenderer {
         void toggleGouraud();
         void togglePhong();
         void toggleHardShadows();
+        void toggleBokeh();
+        void toggleMirrors();
         void resetVariables();
     private:
         void generateSampleLightingPoints();
