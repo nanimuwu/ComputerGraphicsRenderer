@@ -222,19 +222,6 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
                             if (targetMirror->second == "mirror") {
                                 fullMirror = true;
                             }
-                        } else {
-                            //check for texture
-                            std::array<TexturePoint, 3> &tP = targetTriangle.intersectedTriangle.texturePoints;
-                            const TexturePoint originTexturePoint(0,0); //kinda redundant because as you can see after i can just do == 0 but this is more readable
-                            if (!(tP[0].x == originTexturePoint.x && tP[0].y == originTexturePoint.y &&
-                                tP[1].x == originTexturePoint.x && tP[1].y == originTexturePoint.y &&
-                                tP[2].x == originTexturePoint.x && tP[2].y == originTexturePoint.y)) {
-                                    auto targetTexture = textures.find(targetTriangle.intersectedTriangle.colour.name);
-                                    if (targetTexture != textures.end()){
-                                        TextureMap &map = targetTexture->second;
-                                        targetTriangle.intersectedTriangle.colour = getTexturePixelColour(tP[0], tP[1], tP[2], targetTriangleBarycentricCoordinates, map); 
-                                }
-                            }
                         }
 
                         glm::vec3 pointToLight = lightPosition - targetTriangle.intersectionPoint;
@@ -244,12 +231,6 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
                         float side = 1.0f;
                         if (glm::dot(targetTriangle.intersectedTriangle.normal, rayDirection) > 0.0f) side = -1.0f;
                         
-                        Colour minColour = Colour(
-                                    0.1 * targetTriangle.intersectedTriangle.colour.red,
-                                    0.1 * targetTriangle.intersectedTriangle.colour.green,
-                                    0.1 * targetTriangle.intersectedTriangle.colour.blue);
-                        Colour c;
-
                         if (fullMirror) {
                             mirrorOrigin = targetTriangle.intersectionPoint;
                             rayDirection = getBouncedLightDirection(rayDirection, targetTriangle.intersectedTriangle.normal);
@@ -259,6 +240,31 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
                             pointToLight = lightPosition - targetTriangle.intersectionPoint;
                             lightIntersectionResult = getClosestIntersection(targetTriangle.intersectionPoint, glm::normalize(pointToLight));
                             lightIntersection = lightIntersectionResult.targetTriangle;
+                            if (glm::dot(targetTriangle.intersectedTriangle.normal, rayDirection) > 0.0f) {
+                                side = -1.0f; 
+                            } else {
+                                side = 1.0f;
+                            }
+                        }
+                        
+                        Colour minColour = Colour(
+                                    0.1 * targetTriangle.intersectedTriangle.colour.red,
+                                    0.1 * targetTriangle.intersectedTriangle.colour.green,
+                                    0.1 * targetTriangle.intersectedTriangle.colour.blue);
+                        Colour c;
+
+
+                        //check for texture
+                        std::array<TexturePoint, 3> &tP = targetTriangle.intersectedTriangle.texturePoints;
+                        const TexturePoint originTexturePoint(0,0); //kinda redundant because as you can see after i can just do == 0 but this is more readable
+                        if (!(tP[0].x == originTexturePoint.x && tP[0].y == originTexturePoint.y &&
+                            tP[1].x == originTexturePoint.x && tP[1].y == originTexturePoint.y &&
+                            tP[2].x == originTexturePoint.x && tP[2].y == originTexturePoint.y)) {
+                                auto targetTexture = textures.find(targetTriangle.intersectedTriangle.colour.name);
+                                if (targetTexture != textures.end()){
+                                    TextureMap &map = targetTexture->second;
+                                    targetTriangle.intersectedTriangle.colour = getTexturePixelColour(tP[0], tP[1], tP[2], targetTriangleBarycentricCoordinates, map); 
+                            }
                         }
 
                         if (gouraud) {
