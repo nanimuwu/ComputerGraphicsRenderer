@@ -8,6 +8,8 @@ const float pi = 3.1415926535897932384626;
 enum rendererType currentRendererType = RAYTRACED;
 const float lightScalar = 10.0f;
 const float specularPower = 64;
+const float softShadowRadius = 0.2f;
+const int lightingPoints = 30;
 
 bool gouraud = false;
 bool phong = false;
@@ -25,6 +27,22 @@ struct updateTerms {
 };
 
 std::vector<vertexLighting> triangleVertexLighting;
+std::vector<glm::vec3> lightingSamplePoints;
+
+void RayTracedRenderer::generateSampleLightingPoints() {
+    lightingSamplePoints.clear();
+    for (int i = 0; i < lightingPoints; i++) {
+        float x = (std::rand() % 500 - 250);
+        float z = (std::rand() % 500 - 250);
+        float y = (std::rand() % 500 - 250);
+
+        float distanceFromLight = softShadowRadius * (std::rand() % 1000) / 1000;
+        glm::vec3 directionFromLight = glm::normalize(glm::vec3(x,y,z));
+        glm::vec3 vectorFromLight = directionFromLight*distanceFromLight;
+        lightingSamplePoints.emplace_back(lightPosition + vectorFromLight);
+        i++; if (i<lightingPoints) lightingSamplePoints.emplace_back(lightPosition - vectorFromLight);
+    }
+}
 
 void RayTracedRenderer::toggleGouraud(){
     phong = false;
@@ -40,6 +58,7 @@ void RayTracedRenderer::togglePhong(){
 
 void RayTracedRenderer::toggleHardShadows(){
     hardShadows = !hardShadows;
+    if (!hardShadows) generateSampleLightingPoints();
     std::cout<<"Hard shadows "<<hardShadows<<std::endl;
 }
 
@@ -157,6 +176,19 @@ glm::vec3 getPhongNormal(glm::mat3 &vertexNormals, glm::vec3 barycentricCoordina
     return (glm::normalize(w*vertexNormals[0] + u *vertexNormals[1] + v *vertexNormals[2]));
 }
 
+float RayTracedRenderer::softShadowLighting(glm::vec3 targetPoint) {
+    float visibleCount = 0.0f;
+
+    for (int i = 0; i < lightingPoints; i++) {
+        glm::vec3 directionToLight = lightingSamplePoints[i] - targetPoint;
+        float distanceToLight = glm::length(directionToLight);
+        RayTriangleIntersection targetTriangle = getClosestIntersection(targetPoint, directionToLight / distanceToLight).targetTriangle;
+        if (!(targetTriangle.triangleIndex != -1 && targetTriangle.distanceFromCamera < distanceToLight)) visibleCount++;
+    }
+
+    return visibleCount / lightingPoints;
+}
+
 void RayTracedRenderer::draw(DrawingWindow &window) {
     window.clearPixels();
 
@@ -220,9 +252,16 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
                             c = updateColourIntensity(targetTriangle.intersectedTriangle.colour, glm::length(pointToLight), glm::normalize(rayDirection), glm::normalize(pointToLight), side * targetTriangle.intersectedTriangle.normal).colour;
                         }
 
-                        //if in hard shadow
-                        if (hardShadows && (lightIntersection.triangleIndex != -1) && (lightIntersection.distanceFromCamera < glm::length(pointToLight))) {
-                            c = minColour;
+                        //shadow applier
+                        if (hardShadows) {
+                            if ((lightIntersection.triangleIndex != -1) && (lightIntersection.distanceFromCamera < glm::length(pointToLight))) {
+                                c = minColour;
+                            }
+                        } else {
+                            float shadowRatio = softShadowLighting(targetTriangle.intersectionPoint);
+                            c = Colour(minColour.red   + shadowRatio * (c.red   - minColour.red),
+                                    minColour.green + shadowRatio * (c.green - minColour.green),
+                                    minColour.blue  + shadowRatio * (c.blue  - minColour.blue));
                         }
                        
                         //if too far away from the light source 

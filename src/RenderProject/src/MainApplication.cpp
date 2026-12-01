@@ -115,6 +115,7 @@ int main(int argc, char *argv[]) {
 			// Use whichever image file format works best on your platform (comment out the one you don't need)
 			window.savePPM("saved-frames", paddedCounter + ".ppm");
 			// window.saveBMP("saved-frames", paddedCounter + ".bmp");
+			std::cout << "frame "<< frameCounter << " updated" << std::endl;
 			frameCounter++;
 		}
 	}
