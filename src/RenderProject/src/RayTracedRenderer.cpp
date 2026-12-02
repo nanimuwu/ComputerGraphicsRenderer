@@ -12,7 +12,7 @@ const float softShadowRadius = 0.2f;
 const int lightingPoints = 30;
 
 bool useEnvironmentMap = false;
-TextureMap &environment = TextureMap("./src/environments/environment_map.ppm");
+const TextureMap &environment = TextureMap("./src/environments/environment_map.ppm");
 
 bool gouraud = false;
 bool phong = false;
