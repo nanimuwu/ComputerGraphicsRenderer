@@ -190,7 +190,7 @@ void RayTracedRenderer::updateTriangleVertexInfo(RayTriangleIntersection &target
     }
 }
 
-Colour getGourardColour(vertexLighting vertexInfo, glm::vec3 barycentricCoordinates, Colour inputColour) { //
+Colour getGouraudColour(vertexLighting vertexInfo, glm::vec3 barycentricCoordinates, Colour inputColour) { //
     float u = barycentricCoordinates[1];
     float v = barycentricCoordinates[2];
     float w = 1-u-v;
@@ -324,7 +324,7 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
                                             updateTriangleVertexInfo(targetTriangle, mirrorOrigin);
                                         }
                                     } 
-                                    c = getGourardColour(triangleVertexLighting[targetTriangle.triangleIndex], targetTriangleBarycentricCoordinates, targetTriangle.intersectedTriangle.colour);
+                                    c = getGouraudColour(triangleVertexLighting[targetTriangle.triangleIndex], targetTriangleBarycentricCoordinates, targetTriangle.intersectedTriangle.colour);
                                 }
                             } else {
                                 if (phong) {
