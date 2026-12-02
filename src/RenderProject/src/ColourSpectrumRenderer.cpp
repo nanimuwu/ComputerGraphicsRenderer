@@ -76,7 +76,7 @@ void ColourSpectrumRenderer::draw(DrawingWindow &window) {
 		for (size_t x = 0; x < window.width; x++) {
          
          glm::vec3 barycentricPixelValue = convertToBarycentricCoordinates(v0,v1,v2,glm::vec2(x,y));
-         if ((barycentricPixelValue[0] >= 0) and (barycentricPixelValue[1] >= 0) and (barycentricPixelValue[2] >= 0)) {
+         if ((barycentricPixelValue[0] >= 0) && (barycentricPixelValue[1] >= 0) && (barycentricPixelValue[2] >= 0)) {
             red = 255.0f * barycentricPixelValue[2]; //w
             green = 255.0f * barycentricPixelValue[0]; //u
             blue = 255.0f * barycentricPixelValue[1]; //v

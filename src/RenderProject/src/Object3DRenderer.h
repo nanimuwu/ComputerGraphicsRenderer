@@ -24,6 +24,7 @@ class Object3DRenderer: public RasterisedRenderer {
       glm::vec3 vertical = glm::vec3(0.0 ,1.0 ,0.0);
       glm::vec3 lookAtCentre = glm::vec3(0.0, 0.0, 0.0);
       bool lookAt = false;
+      void setOrientationCentre();
    public:
       void draw(DrawingWindow &window) override;
       void drawRasterisedScene(DrawingWindow &window, rendererType renderType);
@@ -37,5 +38,4 @@ class Object3DRenderer: public RasterisedRenderer {
       Colour getColour(std::ifstream &mtlFile, std::string targetColour, std::string objPath);
       void getVertexNormals();
       CanvasPoint projectVertexOntoCanvasPoint(glm::vec3 cameraPosition, float focalLength, glm::vec3 vertexPosition);
-      void setOrientationCentre();
 };

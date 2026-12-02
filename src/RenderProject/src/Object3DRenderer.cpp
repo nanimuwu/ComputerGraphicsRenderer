@@ -93,10 +93,10 @@ void Object3DRenderer::getVertexNormals() {
         }
     }
 
-    for (size_t i = 0; i < triangles.size(); i++) {
+    for (int i = 0; i < triangles.size(); i++) {
         for (int j = 0; j < 3; j++) {
             glm::vec3 normalAverage = vertexNormals[i][j] / float(counts[i][j]);
-            if (glm::length(normalAverage) > 0.0001f) {
+            if (glm::length(normalAverage) > 0.0001f) { // i think this helps prevent acne? usually adding these does do the trick
                 vertexNormals[i][j] = glm::normalize(normalAverage);
             } else vertexNormals[i][j] = triangles[i].normal;
         }
