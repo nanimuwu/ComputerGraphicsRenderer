@@ -12,7 +12,7 @@ const float softShadowRadius = 0.2f;
 const int lightingPoints = 30;
 
 bool useEnvironmentMap = false;
-TextureMap &environment = TextureMap("./src/environments/environment_map_2.ppm");
+TextureMap &environment = TextureMap("./src/environments/environment_map.ppm");
 
 bool gouraud = false;
 bool phong = false;
@@ -94,6 +94,10 @@ void RayTracedRenderer::resetVariables() {
     phong = false;
     hardShadows = true;
     triangleVertexLighting.clear();
+    useEnvironmentMap = false;
+    mirrors = false;
+    bokeh = false;
+    currentRendererType = RASTERISED;
     std::cout << "Reset variables" << std::endl;
 }
 
@@ -154,7 +158,7 @@ Colour applyLighting(Colour inputColour, float mult, float specular) {
 }
 
 glm::vec3 getBouncedLightDirection(glm::vec3 lightDirection, glm::vec3 normalVector) {
-    return glm::vec3(lightDirection - 2.0f*normalVector*(glm::dot(lightDirection, normalVector)));
+    return glm::normalize(glm::vec3(lightDirection - 2.0f*normalVector*(glm::dot(lightDirection, normalVector))));
 }
 
 updateTerms updateColourIntensity(Colour initialColour, float distanceToLight, glm::vec3 cameraDirection, glm::vec3 lightDirection, glm::vec3 normalVector) {
@@ -215,13 +219,22 @@ float RayTracedRenderer::softShadowLighting(glm::vec3 targetPoint) {
     return visibleCount / lightingPoints;
 }
 
-Colour getEnvironmentValue() {
-    //TODO:
+Colour getEnvironmentValue(glm::vec3 normalisedRayDirection) {
+    //the 0.5 below are offsets since the trig function's outputs are [-0.5, 0.5] after scaling their domains to have a range difference of 1.
+    float longitude = 0.5f + std::atan2(normalisedRayDirection.x, -normalisedRayDirection.z) / (2.0f * pi);     
+    float latitude = 0.5f - std::asin(glm::clamp(normalisedRayDirection.y, -1.0f, 1.0f)) / pi;
+
+    int x = glm::clamp(int(longitude * environment.width), 0, int(environment.width) - 1);
+    int y = glm::clamp(int(latitude * environment.height), 0, int(environment.height) - 1);
+    uint32_t colour = environment.pixels[y * environment.width + x];
+    return Colour((colour >> 16) & 0xFF, 
+                (colour >> 8) & 0xFF, 
+                colour & 0xFF);
 }
 
 void RayTracedRenderer::draw(DrawingWindow &window) {
     window.clearPixels();
-
+    if (lookAt) Object3DRenderer::setOrientationCentre();
     switch (currentRendererType) {
         case (RAYTRACED):
             if (gouraud) triangleVertexLighting.assign(triangles.size(), vertexLighting());
@@ -295,45 +308,53 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
                                     0.1 * targetTriangle.intersectedTriangle.colour.green,
                                     0.1 * targetTriangle.intersectedTriangle.colour.blue);
                         Colour c;
-
-                        if (gouraud) {
-                            if (side < 0.0f) {
-                                c = minColour;
-                            } else {
-                                if (!triangleVertexLighting[targetTriangle.triangleIndex].calculated){
-                                    if (!fullMirror) {
-                                        updateTriangleVertexInfo(targetTriangle, cameraPosition);
-                                    } else {
-                                        updateTriangleVertexInfo(targetTriangle, mirrorOrigin);
-                                    }
-                                } 
-                                c = getGourardColour(triangleVertexLighting[targetTriangle.triangleIndex], targetTriangleBarycentricCoordinates, targetTriangle.intersectedTriangle.colour);
-                            }
-                        } else {
-                            if (phong) {
-                                side = 1.0f; // since we already multiplied by side in the phong part above, we have to not flip the normal direction
-                            }
-                            c = updateColourIntensity(targetTriangle.intersectedTriangle.colour, glm::length(pointToLight), glm::normalize(rayDirection), glm::normalize(pointToLight), side * targetTriangle.intersectedTriangle.normal).colour;
-                        }
-
-                        //shadow applier
-                        if (hardShadows) {
-                            if ((lightIntersection.triangleIndex != -1) && (lightIntersection.distanceFromCamera < glm::length(pointToLight))) {
-                                c = minColour;
-                            }
-                        } else {
-                            float shadowRatio = softShadowLighting(targetTriangle.intersectionPoint);
-                            c = Colour(minColour.red   + shadowRatio * (c.red   - minColour.red),
-                                    minColour.green + shadowRatio * (c.green - minColour.green),
-                                    minColour.blue  + shadowRatio * (c.blue  - minColour.blue));
-                        }
-                       
-                        //if too far away from the light source 
-                        if (glm::length(glm::vec3(c.red, c.green, c.blue)) < glm::length(glm::vec3(minColour.red, minColour.green, minColour.blue))) {
-                            c = minColour;
-                        }
                         
+                        //check again for recollision after mirroring
+                        if (targetTriangle.triangleIndex == -1 && useEnvironmentMap) {
+                            c = getEnvironmentValue(rayDirection);
+                        } else {
+                            if (gouraud) {
+                                if (side < 0.0f) {
+                                    c = minColour;
+                                } else {
+                                    if (!triangleVertexLighting[targetTriangle.triangleIndex].calculated){
+                                        if (!fullMirror) {
+                                            updateTriangleVertexInfo(targetTriangle, cameraPosition);
+                                        } else {
+                                            updateTriangleVertexInfo(targetTriangle, mirrorOrigin);
+                                        }
+                                    } 
+                                    c = getGourardColour(triangleVertexLighting[targetTriangle.triangleIndex], targetTriangleBarycentricCoordinates, targetTriangle.intersectedTriangle.colour);
+                                }
+                            } else {
+                                if (phong) {
+                                    side = 1.0f; // since we already multiplied by side in the phong part above, we have to not flip the normal direction
+                                }
+                                c = updateColourIntensity(targetTriangle.intersectedTriangle.colour, glm::length(pointToLight), glm::normalize(rayDirection), glm::normalize(pointToLight), side * targetTriangle.intersectedTriangle.normal).colour;
+                            }
 
+                            //shadow applier
+                            if (hardShadows) {
+                                if ((lightIntersection.triangleIndex != -1) && (lightIntersection.distanceFromCamera < glm::length(pointToLight))) {
+                                    c = minColour;
+                                }
+                            } else {
+                                float shadowRatio = softShadowLighting(targetTriangle.intersectionPoint);
+                                c = Colour(minColour.red   + shadowRatio * (c.red   - minColour.red),
+                                        minColour.green + shadowRatio * (c.green - minColour.green),
+                                        minColour.blue  + shadowRatio * (c.blue  - minColour.blue));
+                            }
+                        
+                            //if too far away from the light source 
+                            if (glm::length(glm::vec3(c.red, c.green, c.blue)) < glm::length(glm::vec3(minColour.red, minColour.green, minColour.blue))) {
+                                c = minColour;
+                            }
+                        }
+
+                        uint32_t colour = (255 << 24) + (c.red << 16) + (c.green << 8) + c.blue;
+                        window.setPixelColour(x, y, colour);
+                    } else if (useEnvironmentMap) {
+                        Colour c = getEnvironmentValue(rayDirection);
                         uint32_t colour = (255 << 24) + (c.red << 16) + (c.green << 8) + c.blue;
                         window.setPixelColour(x, y, colour);
                     }
