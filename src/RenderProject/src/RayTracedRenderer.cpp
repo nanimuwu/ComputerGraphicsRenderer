@@ -212,7 +212,7 @@ float RayTracedRenderer::softShadowLighting(glm::vec3 targetPoint) {
     for (int i = 0; i < lightingPoints; i++) {
         glm::vec3 directionToLight = lightingSamplePoints[i] - targetPoint;
         float distanceToLight = glm::length(directionToLight);
-        RayTriangleIntersection targetTriangle = getClosestIntersection(targetPoint, directionToLight / distanceToLight).targetTriangle;
+        RayTriangleIntersection targetTriangle = getClosestIntersection(targetPoint, glm::normalize(directionToLight)).targetTriangle;
         if (!(targetTriangle.triangleIndex != -1 && targetTriangle.distanceFromCamera < distanceToLight)) visibleCount++;
     }
 
@@ -221,7 +221,7 @@ float RayTracedRenderer::softShadowLighting(glm::vec3 targetPoint) {
 
 Colour getEnvironmentValue(glm::vec3 normalisedRayDirection) {
     //the 0.5 below are offsets since the trig function's outputs are [-0.5, 0.5] after scaling their domains to have a range difference of 1.
-    float longitude = 0.5f + std::atan2(normalisedRayDirection.x, -normalisedRayDirection.z) / (2.0f * pi);     
+    float longitude = 0.5f + std::atan2(normalisedRayDirection.x, -normalisedRayDirection.z) / (2.0f * pi);
     float latitude = 0.5f - std::asin(glm::clamp(normalisedRayDirection.y, -1.0f, 1.0f)) / pi;
 
     int x = glm::clamp(int(longitude * environment.width), 0, int(environment.width) - 1);
@@ -240,8 +240,8 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
             if (gouraud) triangleVertexLighting.assign(triangles.size(), vertexLighting());
             for (int y = 0; y < window.height; y++) {
                 for (int x = 0; x < window.width; x++) {
-                    float u = (x - window.width  / 2.0f) / imagePlaneScaling;
-                    float v = (window.height / 2.0f - y) / imagePlaneScaling;
+                    float u = (x - window.width/2.0f) / imagePlaneScaling;
+                    float v = (window.height/2.0f - y) / imagePlaneScaling;
 
                     glm::vec3 camDir(u, v, -focalLength);
                     glm::vec3 rayDirection = glm::normalize(cameraOrientation * camDir);
@@ -340,9 +340,9 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
                                 }
                             } else {
                                 float shadowRatio = softShadowLighting(targetTriangle.intersectionPoint);
-                                c = Colour(minColour.red   + shadowRatio * (c.red   - minColour.red),
+                                c = Colour(minColour.red + shadowRatio * (c.red - minColour.red),
                                         minColour.green + shadowRatio * (c.green - minColour.green),
-                                        minColour.blue  + shadowRatio * (c.blue  - minColour.blue));
+                                        minColour.blue + shadowRatio * (c.blue - minColour.blue));
                             }
                         
                             //if too far away from the light source 
