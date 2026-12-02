@@ -17,6 +17,7 @@ class RayTracedRenderer: public Object3DRenderer {
         void toggleBokeh();
         void toggleMirrors();
         void resetVariables();
+        void toggleEnvironment();
     private:
         void generateSampleLightingPoints();
         IntersectionResult getClosestIntersection(glm::vec3 startingPoint, glm::vec3 rayDirection);

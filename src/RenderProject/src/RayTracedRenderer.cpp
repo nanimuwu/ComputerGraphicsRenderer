@@ -11,6 +11,9 @@ const float specularPower = 64;
 const float softShadowRadius = 0.2f;
 const int lightingPoints = 30;
 
+bool useEnvironmentMap = false;
+TextureMap &environment = TextureMap("./src/environments/environment_map_2.ppm");
+
 bool gouraud = false;
 bool phong = false;
 bool hardShadows = true;
@@ -45,6 +48,12 @@ void RayTracedRenderer::generateSampleLightingPoints() {
         i++; if (i<lightingPoints) lightingSamplePoints.emplace_back(lightPosition - vectorFromLight);
     }
 }
+
+void RayTracedRenderer::toggleEnvironment(){
+    useEnvironmentMap = !useEnvironmentMap;
+    std::cout<<"Environment "<<useEnvironmentMap<<std::endl;
+}
+
 
 void RayTracedRenderer::toggleGouraud(){
     phong = false;
@@ -204,6 +213,10 @@ float RayTracedRenderer::softShadowLighting(glm::vec3 targetPoint) {
     }
 
     return visibleCount / lightingPoints;
+}
+
+Colour getEnvironmentValue() {
+    //TODO:
 }
 
 void RayTracedRenderer::draw(DrawingWindow &window) {

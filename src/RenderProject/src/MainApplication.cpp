@@ -72,6 +72,10 @@ void changeBokeh() {
 	currentRenderer->toggleBokeh();
 }
 
+void changeEnvironmentUse() {
+	currentRenderer->toggleEnvironment();
+}
+
 void resetScene() {
 	currentRenderer->resetVariables();
 	loadObj(currentRenderer, "./src/models/textured-cornell-box/textured-cornell-box.obj",0.35, glm::vec3(0));
@@ -100,6 +104,7 @@ void handleEvent(SDL_Event event, DrawingWindow &window) {
 		else if (event.key.keysym.sym == SDLK_4) changeGouraud();
 		else if (event.key.keysym.sym == SDLK_5) changePhong();		
 
+		else if (event.key.keysym.sym == SDLK_e) changeEnvironmentUse();
 		else if (event.key.keysym.sym == SDLK_l) toggleLookAt();
 		else if (event.key.keysym.sym == SDLK_h) toggleShadowTypes();
 		else if (event.key.keysym.sym == SDLK_r) changeMirrors();
