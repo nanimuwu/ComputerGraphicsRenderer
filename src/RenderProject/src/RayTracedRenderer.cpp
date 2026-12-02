@@ -6,7 +6,7 @@
 const float pi = 3.1415926535897932384626;
 
 enum rendererType currentRendererType = RAYTRACED;
-const float lightScalar = 10.0f;
+const float lightScalar = 30.0f;
 const float specularPower = 64;
 const float softShadowRadius = 0.2f;
 const int lightingPoints = 30;
@@ -304,9 +304,9 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
                         }
 
                         Colour minColour = Colour(
-                                    0.1 * targetTriangle.intersectedTriangle.colour.red,
-                                    0.1 * targetTriangle.intersectedTriangle.colour.green,
-                                    0.1 * targetTriangle.intersectedTriangle.colour.blue);
+                                    0.2 * targetTriangle.intersectedTriangle.colour.red,
+                                    0.2 * targetTriangle.intersectedTriangle.colour.green,
+                                    0.2 * targetTriangle.intersectedTriangle.colour.blue);
                         Colour c;
                         
                         //check again for recollision after mirroring

@@ -195,22 +195,22 @@ void Object3DRenderer::translateCamera(direction d) {
     glm::mat3 moveMatrix;
     switch (d) {
         case LEFT:
-            cameraPosition.x -= 0.1;
+            cameraPosition -= 0.1f * cameraOrientation[0];
             break;
         case RIGHT:
-            cameraPosition.x += 0.1;
+            cameraPosition += 0.1f * cameraOrientation[0];
             break;
         case UP:
-            cameraPosition.y -= 0.1;
+            cameraPosition -= 0.1f * cameraOrientation[1];
             break;
         case DOWN:
-            cameraPosition.y += 0.1;
+            cameraPosition += 0.1f * cameraOrientation[1];
             break;
         case FORWARDS:
-            cameraPosition.z -= 0.1;
+            cameraPosition -= 0.1f * cameraOrientation[2];
             break;
         case BACKWARDS:
-            cameraPosition.z += 0.1;
+            cameraPosition += 0.1f * cameraOrientation[2];
             break;
         case RXP:
             moveMatrix = glm::mat3({1,0,0}, {0, glm::cos(glm::radians(2.5f)), glm::sin(glm::radians(2.5f))}, {0, -glm::sin(glm::radians(2.5f)), glm::cos(glm::radians(2.5f))});
@@ -239,19 +239,19 @@ void Object3DRenderer::rotateCamera(direction d) {
         switch (d) {
             case PLEFT:
                 moveMatrix = glm::mat3({1,0,0}, {0, glm::cos(glm::radians(2.5f)), glm::sin(glm::radians(2.5f))}, {0, -glm::sin(glm::radians(2.5f)), glm::cos(glm::radians(2.5f))});
-                cameraOrientation = moveMatrix*cameraOrientation;
+                cameraOrientation = cameraOrientation*moveMatrix;
                 break;
             case PUP:
                 moveMatrix = glm::mat3({glm::cos(glm::radians(2.5f)),0,-glm::sin(glm::radians(2.5f))}, {0, 1, 0}, {glm::sin(glm::radians(2.5f)), 0, glm::cos(glm::radians(2.5f))});
-                cameraOrientation = moveMatrix*cameraOrientation;
+                cameraOrientation = cameraOrientation*moveMatrix;
                 break;
             case PRIGHT:
                 moveMatrix = glm::mat3({1,0,0}, {0, glm::cos(glm::radians(-2.5f)), glm::sin(glm::radians(-2.5f))}, {0, -glm::sin(glm::radians(-2.5f)), glm::cos(glm::radians(-2.5f))});
-                cameraOrientation = moveMatrix*cameraOrientation;
+                cameraOrientation = cameraOrientation*moveMatrix;
                 break;
             case PDOWN:
                 moveMatrix = glm::mat3({glm::cos(glm::radians(-2.5f)),0,-glm::sin(glm::radians(-2.5f))}, {0, 1, 0}, {glm::sin(glm::radians(-2.5f)), 0, glm::cos(glm::radians(-2.5f))});
-                cameraOrientation = moveMatrix*cameraOrientation;
+                cameraOrientation = cameraOrientation*moveMatrix;
                 break;
             default:
                 break;

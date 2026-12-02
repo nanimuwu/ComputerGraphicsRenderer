@@ -78,10 +78,10 @@ void changeEnvironmentUse() {
 
 void resetScene() {
 	currentRenderer->resetVariables();
-	loadObj(currentRenderer, "./src/models/textured-cornell-box/textured-cornell-box.obj",0.35, glm::vec3(0));
-	loadObj(currentRenderer, "./src/models/sphere/sphere.obj",0.35, glm::vec3(-0.5,-1.0,0.5));
+	loadObj(currentRenderer, "./src/models/textured-cornell-box/textured-cornell-box.obj",1, glm::vec3(0.0, 0.0, -2.0));
+	loadObj(currentRenderer, "./src/models/sphere/sphere.obj",0.35, glm::vec3(-0.5,-1.0,1.5));
 	// loadObj(currentRenderer, "./src/models/hackspace/logo.obj", 0.003, glm::vec3(-1.0,-1.0,1.1));
-	// loadObj(currentRenderer, "./src/models/bunny/bunny.obj", 0.7, glm::vec3(-0.3,-0.3,-0.3));
+	loadObj(currentRenderer, "./src/models/bunny/bunny.obj", 0.7, glm::vec3(-0.3,-0.3,-0.3));
 }
 
 void handleEvent(SDL_Event event, DrawingWindow &window) {
