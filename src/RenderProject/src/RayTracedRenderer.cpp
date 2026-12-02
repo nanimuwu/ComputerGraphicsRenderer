@@ -259,7 +259,7 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
                         auto targetMirror = reflectives.find(targetTriangle.intersectedTriangle.colour.name);
                         if (targetMirror!=reflectives.end()) {
                             if (targetMirror->second == "mirror") {
-                                fullMirror = true;
+                                fullMirror = mirrors;
                             }
                         }
 
@@ -273,6 +273,8 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
                         if (phong) {
                             targetTriangle.intersectedTriangle.normal = side * getPhongNormal(vertexNormals[targetTriangle.triangleIndex], targetTriangleBarycentricCoordinates);
                         }
+
+                        updateTerms preReflectLighting = updateColourIntensity(targetTriangle.intersectedTriangle.colour, glm::length(pointToLight), glm::normalize(rayDirection), glm::normalize(pointToLight), side * targetTriangle.intersectedTriangle.normal);
                         
                         if (fullMirror && mirrors) {
                             mirrorOrigin = targetTriangle.intersectionPoint;
@@ -312,6 +314,8 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
                         //check again for recollision after mirroring
                         if (targetTriangle.triangleIndex == -1 && useEnvironmentMap) {
                             c = getEnvironmentValue(rayDirection);
+                            //reapplies specular lighting on mirrors
+                            if (fullMirror) c = applyLighting(c, 1.0f, preReflectLighting.specular);
                         } else {
                             if (gouraud) {
                                 if (side < 0.0f) {
@@ -332,6 +336,9 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
                                 }
                                 c = updateColourIntensity(targetTriangle.intersectedTriangle.colour, glm::length(pointToLight), glm::normalize(rayDirection), glm::normalize(pointToLight), side * targetTriangle.intersectedTriangle.normal).colour;
                             }
+                            
+                            //reapplies specular lighting on mirrors
+                            if (fullMirror) c = applyLighting(c, 1.0f, preReflectLighting.specular);
 
                             //shadow applier
                             if (hardShadows) {
