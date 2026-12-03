@@ -6,13 +6,33 @@
 const float pi = 3.1415926535897932384626;
 
 enum rendererType currentRendererType = RAYTRACED;
-const float lightScalar = 10.0f;
+const float lightScalar = 100.0f;
 const float specularPower = 64;
+const float ambient = 0.2f;
 const float softShadowRadius = 0.2f;
 const int lightingPoints = 30;
+const int maxMirrorBounces = 4;
 
 bool useEnvironmentMap = false;
 const TextureMap &environment = TextureMap("./src/environments/environment_map.ppm");
+
+bool animated = true;
+bool flipAnimation = false;
+int animationCounter = 0;  
+const float sinCycle = 2.0f * pi; //2 pi is a full cycle of sin in radians
+
+float animationPhaseX = 0.0f;
+const float rateOfGyrationX = 288.0f;
+const float animationAmplitudeX = 90.0f; //quarter turn
+const float animationPhaseStepX = sinCycle / rateOfGyrationX; 
+
+float animationPhaseY = 0.0f;
+const float rateOfGyrationY = 72.0f;
+const float animationAmplitudeY = 2.0f;
+const float animationPhaseStepY = sinCycle / rateOfGyrationY; 
+
+const glm::vec3 gravity(0.0, -0.0005, 0.0);
+const float bounceCoefficient = 0.7;
 
 bool gouraud = false;
 bool phong = false;
@@ -47,6 +67,11 @@ void RayTracedRenderer::generateSampleLightingPoints() {
         lightingSamplePoints.emplace_back(lightPosition + vectorFromLight);
         i++; if (i<lightingPoints) lightingSamplePoints.emplace_back(lightPosition - vectorFromLight);
     }
+}
+
+void RayTracedRenderer::toggleAnimated(){
+    animated = !animated;
+    std::cout<<"Animated "<<animated<<std::endl;
 }
 
 void RayTracedRenderer::toggleEnvironment(){
@@ -90,6 +115,8 @@ void RayTracedRenderer::setRenderType(rendererType renderType) {
 
 void RayTracedRenderer::resetVariables() {
     Object3DRenderer::resetVariables();
+    animationPhaseX = 0;
+    animationPhaseY = 0;
     gouraud = false;
     phong = false;
     hardShadows = true;
@@ -232,9 +259,71 @@ Colour getEnvironmentValue(glm::vec3 normalisedRayDirection) {
                 colour & 0xFF);
 }
 
+bool mirrorCheck(RayTriangleIntersection &targetTriangle, std::map<std::string, std::string> &reflectives, bool &mirrorStatus) {
+    auto targetMirror = reflectives.find(targetTriangle.intersectedTriangle.colour.name);
+    return ((targetMirror!=reflectives.end()) && (targetMirror->second == "mirror") && mirrorStatus);
+}
+
+void RayTracedRenderer::doAnimation() {
+    int triangleIndex;
+
+    //constant gyration about the centre
+    float previousAngleX = animationAmplitudeX * std::sin(animationPhaseX); //camera movement starts in middle so sin is used
+    float previousAngleY = animationAmplitudeY * (1.0f - std::cos(animationPhaseY)); //cus the camera movement starts at the bottom instead of the middle its cosine
+    
+    animationPhaseX += animationPhaseStepX;
+    animationPhaseY += animationPhaseStepY;
+
+    if (animationPhaseX > sinCycle) animationPhaseX -= sinCycle; //resets after a full sin cycle has finished
+    if (animationPhaseY > sinCycle) animationPhaseY -= sinCycle; 
+
+    float currentAngleX = animationAmplitudeX * std::sin(animationPhaseX);
+    float currentAngleY = animationAmplitudeY * (1.0f - std::cos(animationPhaseY));
+    setOrientationCentre(currentAngleX - previousAngleX, currentAngleY - previousAngleY);
+
+    for (int objectIndex = 0; objectIndex < objectGrouper.size(); objectIndex++) {
+        bool collided = false;
+
+        if (trianglePhysicsData[objectGrouper[objectIndex][0]].hasPhysics) {
+            for (int i = 0; i < objectGrouper[objectIndex].size(); i++) {
+                //apply gravity to velocity
+                triangleIndex = objectGrouper[objectIndex][i];
+                trianglePhysicsData[triangleIndex].velocity += gravity;
+
+                glm::vec3 &velocity = trianglePhysicsData[triangleIndex].velocity;
+                //apply velocity to positions of vertices
+                for (int vertexIndex = 0; vertexIndex < 3; vertexIndex++) {
+                    triangles[triangleIndex].vertices[vertexIndex] += velocity;
+                    //check if position collides with anything (in this it'll just be the floor)
+                    //just a simple height check - if the vertex is underneath or touching the floor then it means its collided
+                    if (triangles[triangleIndex].vertices[vertexIndex].y <= floorHeight) collided = true;
+                }
+            }
+
+            //if collision detected then set velocity to its negative,     
+            //then reapply velocity to position of all triangles to reset above the bounced surface
+            if (collided) {  
+                for (int i = 0; i < objectGrouper[objectIndex].size(); i++) {
+                    triangleIndex = objectGrouper[objectIndex][i];
+                    trianglePhysicsData[triangleIndex].velocity = -trianglePhysicsData[triangleIndex].velocity;
+                    glm::vec3 &velocity = trianglePhysicsData[triangleIndex].velocity;
+
+                    for (int vertexIndex = 0; vertexIndex < 3; vertexIndex++) {
+                        triangles[triangleIndex].vertices[vertexIndex] += velocity;
+                    }
+
+                    //then apply the bounce coefficient
+                    trianglePhysicsData[triangleIndex].velocity = bounceCoefficient*trianglePhysicsData[triangleIndex].velocity;
+                }
+            }
+        }
+    }
+}
+
 void RayTracedRenderer::draw(DrawingWindow &window) {
     window.clearPixels();
-    if (lookAt) Object3DRenderer::setOrientationCentre();
+    if (lookAt && !animated) Object3DRenderer::setOrientationCentre();
+    if (animated) doAnimation();
     switch (currentRendererType) {
         case (RAYTRACED):
             if (gouraud) triangleVertexLighting.assign(triangles.size(), vertexLighting());
@@ -253,15 +342,11 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
                     //if hit triangle
                     if (targetTriangle.triangleIndex != -1) {
                         
-                        bool fullMirror(false);
-                        glm::vec3 mirrorOrigin;
                         //check for mirror
-                        auto targetMirror = reflectives.find(targetTriangle.intersectedTriangle.colour.name);
-                        if (targetMirror!=reflectives.end()) {
-                            if (targetMirror->second == "mirror") {
-                                fullMirror = true;
-                            }
-                        }
+                        bool fullMirror = mirrorCheck(targetTriangle, reflectives, mirrors);
+                        glm::vec3 mirrorOrigin;
+                        bool reReflected(false);
+
 
                         glm::vec3 pointToLight = lightPosition - targetTriangle.intersectionPoint;
                         IntersectionResult lightIntersectionResult = getClosestIntersection(targetTriangle.intersectionPoint, glm::normalize(pointToLight));
@@ -273,20 +358,36 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
                         if (phong) {
                             targetTriangle.intersectedTriangle.normal = side * getPhongNormal(vertexNormals[targetTriangle.triangleIndex], targetTriangleBarycentricCoordinates);
                         }
+
+                        float preReflectSpecularLighting = updateColourIntensity(targetTriangle.intersectedTriangle.colour, glm::length(pointToLight), glm::normalize(rayDirection), glm::normalize(pointToLight), side * targetTriangle.intersectedTriangle.normal).specular;
                         
-                        if (fullMirror && mirrors) {
+                        int bounces = 0;
+
+                        while ((fullMirror && mirrors) && (bounces < maxMirrorBounces)) {
                             mirrorOrigin = targetTriangle.intersectionPoint;
+                            if (phong) {
+                                targetTriangle.intersectedTriangle.normal = getPhongNormal(vertexNormals[targetTriangle.triangleIndex], targetTriangleBarycentricCoordinates);
+                            }
                             rayDirection = getBouncedLightDirection(rayDirection, targetTriangle.intersectedTriangle.normal);
                             intersection = getClosestIntersection(mirrorOrigin, rayDirection);
                             targetTriangle = intersection.targetTriangle;
                             targetTriangleBarycentricCoordinates = intersection.barycentric;
-                            pointToLight = lightPosition - targetTriangle.intersectionPoint;
-                            lightIntersectionResult = getClosestIntersection(targetTriangle.intersectionPoint, glm::normalize(pointToLight));
-                            lightIntersection = lightIntersectionResult.targetTriangle;
+                            reReflected = true;
+                            bounces++;
+                            fullMirror = (targetTriangle.triangleIndex != -1) && mirrorCheck(targetTriangle, reflectives, mirrors);
+                        }
+
+                        if (reReflected) {
                             if (glm::dot(targetTriangle.intersectedTriangle.normal, rayDirection) > 0.0f) {
                                 side = -1.0f; 
                             } else {
                                 side = 1.0f;
+                            }
+                            if (targetTriangle.triangleIndex != -1) {
+                                pointToLight = lightPosition - targetTriangle.intersectionPoint;
+                                lightIntersectionResult = getClosestIntersection(targetTriangle.intersectionPoint, glm::normalize(pointToLight));
+                                lightIntersection = lightIntersectionResult.targetTriangle;
+                                if (phong) targetTriangle.intersectedTriangle.normal = side * getPhongNormal(vertexNormals[targetTriangle.triangleIndex], targetTriangleBarycentricCoordinates);
                             }
                         }
                     
@@ -304,14 +405,20 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
                         }
 
                         Colour minColour = Colour(
-                                    0.1 * targetTriangle.intersectedTriangle.colour.red,
-                                    0.1 * targetTriangle.intersectedTriangle.colour.green,
-                                    0.1 * targetTriangle.intersectedTriangle.colour.blue);
+                                    ambient * targetTriangle.intersectedTriangle.colour.red,
+                                    ambient * targetTriangle.intersectedTriangle.colour.green,
+                                    ambient * targetTriangle.intersectedTriangle.colour.blue);
                         Colour c;
                         
                         //check again for recollision after mirroring
-                        if (targetTriangle.triangleIndex == -1 && useEnvironmentMap) {
-                            c = getEnvironmentValue(rayDirection);
+                        if (targetTriangle.triangleIndex == -1) {
+                            if (useEnvironmentMap) {
+                                c = getEnvironmentValue(rayDirection);
+                                //reapplies specular lighting on mirrors
+                                if (fullMirror) c = applyLighting(c, 1.0f, preReflectSpecularLighting);
+                            } else {
+                                c = Colour(0,0,0);
+                            }
                         } else {
                             if (gouraud) {
                                 if (side < 0.0f) {
@@ -332,6 +439,9 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
                                 }
                                 c = updateColourIntensity(targetTriangle.intersectedTriangle.colour, glm::length(pointToLight), glm::normalize(rayDirection), glm::normalize(pointToLight), side * targetTriangle.intersectedTriangle.normal).colour;
                             }
+                            
+                            //reapplies specular lighting on mirrors
+                            if (fullMirror) c = applyLighting(c, 1.0f, preReflectSpecularLighting);
 
                             //shadow applier
                             if (hardShadows) {
@@ -345,7 +455,7 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
                                         minColour.blue + shadowRatio * (c.blue - minColour.blue));
                             }
                         
-                            //if too far away from the light source 
+                            //if too far away from the light source, set to ambient
                             if (glm::length(glm::vec3(c.red, c.green, c.blue)) < glm::length(glm::vec3(minColour.red, minColour.green, minColour.blue))) {
                                 c = minColour;
                             }

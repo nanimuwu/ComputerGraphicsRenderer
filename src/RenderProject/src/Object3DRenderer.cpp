@@ -7,12 +7,14 @@
 
 void Object3DRenderer::resetVariables() {
     triangles.clear();
+    trianglePhysicsData.clear();
+    objectGrouper.clear();
     vertexNormals.clear(); 
     palette.clear();
     textures.clear();
     reflectives.clear();
     //make sure the below match the defaults
-    cameraPosition = glm::vec3(0.0, 0.0, 4.0);
+    cameraPosition = glm::vec3(0.0, 0.0, 10.0);
     imagePlaneScaling = 160; 
     focalLength = 2.0;
     cameraOrientation = glm::mat3({1,0,0}, {0,1,0}, {0,0,1});
@@ -103,13 +105,16 @@ void Object3DRenderer::getVertexNormals() {
     }
 }
 
-void Object3DRenderer::readOBJfile(std::string objPath, float scale, glm::vec3 offset) { //offset is post-scaled, world offset
+void Object3DRenderer::readOBJfile(std::string objPath, float scale, glm::vec3 offset, bool hasPhysics, glm::vec3 initialVelocity) { //offset is post-scaled, world offset
 	std::ifstream obj(objPath);
 	std::ifstream mtl;
 	std::string lineRead;
 
 	float x, y, z;
 	int v0, v1, v2, t0, t1, t2;
+    physics physicsInfo; physicsInfo.hasPhysics = hasPhysics, physicsInfo.velocity = initialVelocity;
+    int triangleIndex = triangles.size();
+    std::vector<int> triangleGroup;
 
 	std::vector<glm::vec3> vertices;
     std::vector<TexturePoint> textureVertices;
@@ -172,6 +177,9 @@ void Object3DRenderer::readOBJfile(std::string objPath, float scale, glm::vec3 o
                 }
 
                 triangles.push_back(facet);
+                trianglePhysicsData.push_back(physicsInfo);
+                triangleGroup.push_back(triangleIndex);
+                triangleIndex++;
                 
             } // ignores object identifier 'o', not needed in my renderer yet
 		}
@@ -180,6 +188,7 @@ void Object3DRenderer::readOBJfile(std::string objPath, float scale, glm::vec3 o
 	obj.close();
 	mtl.close();
 
+    objectGrouper.push_back(triangleGroup);
     getVertexNormals();
 }
 
@@ -195,22 +204,22 @@ void Object3DRenderer::translateCamera(direction d) {
     glm::mat3 moveMatrix;
     switch (d) {
         case LEFT:
-            cameraPosition.x -= 0.1;
+            cameraPosition -= 0.1f * cameraOrientation[0];
             break;
         case RIGHT:
-            cameraPosition.x += 0.1;
+            cameraPosition += 0.1f * cameraOrientation[0];
             break;
         case UP:
-            cameraPosition.y -= 0.1;
+            cameraPosition -= 0.1f * cameraOrientation[1];
             break;
         case DOWN:
-            cameraPosition.y += 0.1;
+            cameraPosition += 0.1f * cameraOrientation[1];
             break;
         case FORWARDS:
-            cameraPosition.z -= 0.1;
+            cameraPosition -= 0.1f * cameraOrientation[2];
             break;
         case BACKWARDS:
-            cameraPosition.z += 0.1;
+            cameraPosition += 0.1f * cameraOrientation[2];
             break;
         case RXP:
             moveMatrix = glm::mat3({1,0,0}, {0, glm::cos(glm::radians(2.5f)), glm::sin(glm::radians(2.5f))}, {0, -glm::sin(glm::radians(2.5f)), glm::cos(glm::radians(2.5f))});
@@ -237,21 +246,21 @@ void Object3DRenderer::rotateCamera(direction d) {
     glm::mat3 moveMatrix;
     if (!lookAt) {
         switch (d) {
-            case PLEFT:
+            case PLEFT: //its cameraOrientation first here because i want these rotations to be about the global origin
                 moveMatrix = glm::mat3({1,0,0}, {0, glm::cos(glm::radians(2.5f)), glm::sin(glm::radians(2.5f))}, {0, -glm::sin(glm::radians(2.5f)), glm::cos(glm::radians(2.5f))});
-                cameraOrientation = moveMatrix*cameraOrientation;
+                cameraOrientation = cameraOrientation*moveMatrix;
                 break;
             case PUP:
                 moveMatrix = glm::mat3({glm::cos(glm::radians(2.5f)),0,-glm::sin(glm::radians(2.5f))}, {0, 1, 0}, {glm::sin(glm::radians(2.5f)), 0, glm::cos(glm::radians(2.5f))});
-                cameraOrientation = moveMatrix*cameraOrientation;
+                cameraOrientation = cameraOrientation*moveMatrix;
                 break;
             case PRIGHT:
                 moveMatrix = glm::mat3({1,0,0}, {0, glm::cos(glm::radians(-2.5f)), glm::sin(glm::radians(-2.5f))}, {0, -glm::sin(glm::radians(-2.5f)), glm::cos(glm::radians(-2.5f))});
-                cameraOrientation = moveMatrix*cameraOrientation;
+                cameraOrientation = cameraOrientation*moveMatrix;
                 break;
             case PDOWN:
                 moveMatrix = glm::mat3({glm::cos(glm::radians(-2.5f)),0,-glm::sin(glm::radians(-2.5f))}, {0, 1, 0}, {glm::sin(glm::radians(-2.5f)), 0, glm::cos(glm::radians(-2.5f))});
-                cameraOrientation = moveMatrix*cameraOrientation;
+                cameraOrientation = cameraOrientation*moveMatrix;
                 break;
             default:
                 break;
@@ -271,16 +280,29 @@ bool Object3DRenderer::getLookAt() {
     return lookAt;
 }
 
-void Object3DRenderer::setOrientationCentre() {
+void Object3DRenderer::setFloorHeight() {
+    floorHeight = -std::numeric_limits<float>::infinity();
+    for (const ModelTriangle &triangle : triangles) {
+        if (triangle.colour.name == "Cobbles") //yeah im just using the cobbled floor in the cornell i modified to be the floor
+            for (int v = 0; v < 3; v++) floorHeight = std::max(floorHeight, triangle.vertices[v].y); //just picks the highest point, the cornell box floor isnt the same height all around for some reason
+    }
+}
+
+void Object3DRenderer::setOrientationCentre(float xDegrees, float yDegrees) {
     //rotate about y axis
-    glm::mat3 moveMatrix = glm::mat3({glm::cos(glm::radians(2.5f)),0,-glm::sin(glm::radians(2.5f))}, {0, 1, 0}, {glm::sin(glm::radians(2.5f)), 0, glm::cos(glm::radians(2.5f))});
+    float xrads = glm::radians(xDegrees);
+    glm::mat3 moveMatrix = glm::mat3({glm::cos(xrads),0,-glm::sin(xrads)}, {0, 1, 0}, {glm::sin(xrads), 0, glm::cos(xrads)});
     cameraPosition = moveMatrix*cameraPosition;
+
+    cameraPosition.y += yDegrees;
 
     //gave up trying to make it work for rotating in all axes because its just 
     //too much work for no marks and like i could get it to work but like nah
     
     //if possible try to make it manual lookat
     //TODO: add vertical lookat too
+    // actually i considered the TODO above and i came to the conlusion of hell no lmao not worth it 
+    // just for the rasterised version to break 
     glm::vec3 forward = glm::normalize(cameraPosition - lookAtCentre);
     glm::vec3 right = glm::normalize(glm::cross(vertical, forward));
     glm::vec3 up = glm::normalize(glm::cross(forward, right));
@@ -294,7 +316,7 @@ void Object3DRenderer::drawRasterisedScene(DrawingWindow &window, rendererType r
     std::vector<std::vector<float>> zDepths (window.width, std::vector<float>(window.height,0));
 
     if (triangles.size() > 0) {
-        if (lookAt) setOrientationCentre();
+        if (lookAt) setOrientationCentre(false);
         for (int i = 0; i < triangles.size();i++) {
             CanvasTriangle targetTriangle;
             for (int j = 0; j <= 2; j++) {
