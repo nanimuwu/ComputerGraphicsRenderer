@@ -7,10 +7,17 @@
 enum direction {LEFT, RIGHT, UP, DOWN, FORWARDS, BACKWARDS, RXP, RYP, RXN, RYN, PLEFT, PRIGHT, PUP, PDOWN};
 enum rendererType {WIREFRAME, RASTERISED, RAYTRACED};
 
+struct physics {
+   bool hasPhysics;
+   glm::vec3 velocity;
+};
+
 
 class Object3DRenderer: public RasterisedRenderer {
    protected:
       std::vector<ModelTriangle> triangles;
+      std::vector<physics> trianglePhysicsData;
+      std::vector<std::vector<int>> objectGrouper;
       // each column corresponds to the matching vertex in order in the triangle
       std::vector<glm::mat3> vertexNormals; 
       std::vector<Colour> palette;
@@ -28,7 +35,7 @@ class Object3DRenderer: public RasterisedRenderer {
    public:
       void draw(DrawingWindow &window) override;
       void drawRasterisedScene(DrawingWindow &window, rendererType renderType);
-      void readOBJfile(std::string objPath, float scale, glm::vec3 offset);
+      void readOBJfile(std::string objPath, float scale, glm::vec3 offset, bool fallingPhysics, glm::vec3 initialVelocity);
       void translateCamera(direction d);
       void rotateCamera(direction d);
       void setLookAt(bool value, glm::vec3 targetCentre);

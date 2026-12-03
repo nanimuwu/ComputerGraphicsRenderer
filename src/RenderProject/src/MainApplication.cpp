@@ -29,8 +29,8 @@ int frameCounter = 0;
 
 enum triangleType {STROKED, FILLED, TEXTURE};
 
-void loadObj(RayTracedRenderer* currentRenderer, std::string objPath, float scale, glm::vec3 offset) {
-	currentRenderer->readOBJfile(objPath, scale, offset);
+void loadObj(RayTracedRenderer* currentRenderer, std::string objPath, float scale, glm::vec3 offset, bool hasPhysics, glm::vec3 initialVelocity) {
+	currentRenderer->readOBJfile(objPath, scale, offset, hasPhysics, initialVelocity);
 }
 
 void transformCamera(RayTracedRenderer* currentRenderer, direction d){
@@ -76,12 +76,18 @@ void changeEnvironmentUse() {
 	currentRenderer->toggleEnvironment();
 }
 
+void changeAnimation() {
+	currentRenderer->toggleAnimated();
+}
+
 void resetScene() {
+	//does not reset the animation status cus it can be a bit annoying
 	currentRenderer->resetVariables();
-	loadObj(currentRenderer, "./src/models/textured-cornell-box/textured-cornell-box.obj",1, glm::vec3(0.0, 0.0, -2.0));
-	loadObj(currentRenderer, "./src/models/sphere/sphere.obj",0.35, glm::vec3(-0.5,-1.0,1.5));
-	// loadObj(currentRenderer, "./src/models/hackspace/logo.obj", 0.003, glm::vec3(-1.0,-1.0,1.1));
-	loadObj(currentRenderer, "./src/models/bunny/bunny.obj", 0.7, glm::vec3(-0.3,-0.3,-0.3));
+	loadObj(currentRenderer, "./src/models/textured-cornell-box/textured-cornell-box.obj",1, glm::vec3(0.0, 0.0, -2.0), false, glm::vec3(0));
+	loadObj(currentRenderer, "./src/models/sphere-solid/sphere.obj",0.35, glm::vec3(-0.5,-1.0,0.0), true, glm::vec3(0));
+	loadObj(currentRenderer, "./src/models/sphere-mirror/sphere.obj",0.35, glm::vec3(-0.5,-1.0,1.5), false, glm::vec3(0));
+	// loadObj(currentRenderer, "./src/models/hackspace/logo.obj", 0.003, glm::vec3(-1.0,-1.0,1.1), false, glm::vec3(0));
+	loadObj(currentRenderer, "./src/models/bunny/bunny.obj", 0.7, glm::vec3(0.0,-0.3,-1.5), false, glm::vec3(0));
 }
 
 void handleEvent(SDL_Event event, DrawingWindow &window) {
@@ -104,9 +110,10 @@ void handleEvent(SDL_Event event, DrawingWindow &window) {
 		else if (event.key.keysym.sym == SDLK_4) changeGouraud();
 		else if (event.key.keysym.sym == SDLK_5) changePhong();		
 
+		else if (event.key.keysym.sym == SDLK_p) changeAnimation(); //animation uses p (for physics) because a is used by movement
 		else if (event.key.keysym.sym == SDLK_e) changeEnvironmentUse();
 		else if (event.key.keysym.sym == SDLK_l) toggleLookAt();
-		else if (event.key.keysym.sym == SDLK_h) toggleShadowTypes();
+		else if (event.key.keysym.sym == SDLK_h) toggleShadowTypes(); //soft shadows use h (for hard shadows instead) becuase s is used by movement
 		else if (event.key.keysym.sym == SDLK_r) changeMirrors();
 		else if (event.key.keysym.sym == SDLK_b) changeBokeh();
 		else if (event.key.keysym.sym == SDLK_c) resetScene();

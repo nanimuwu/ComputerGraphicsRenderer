@@ -103,13 +103,16 @@ void Object3DRenderer::getVertexNormals() {
     }
 }
 
-void Object3DRenderer::readOBJfile(std::string objPath, float scale, glm::vec3 offset) { //offset is post-scaled, world offset
+void Object3DRenderer::readOBJfile(std::string objPath, float scale, glm::vec3 offset, bool hasPhysics, glm::vec3 initialVelocity) { //offset is post-scaled, world offset
 	std::ifstream obj(objPath);
 	std::ifstream mtl;
 	std::string lineRead;
 
 	float x, y, z;
 	int v0, v1, v2, t0, t1, t2;
+    physics physicsInfo; physicsInfo.hasPhysics = hasPhysics, physicsInfo.velocity = initialVelocity;
+    int triangleIndex = triangles.size();
+    std::vector<int> triangleGroup;
 
 	std::vector<glm::vec3> vertices;
     std::vector<TexturePoint> textureVertices;
@@ -172,6 +175,9 @@ void Object3DRenderer::readOBJfile(std::string objPath, float scale, glm::vec3 o
                 }
 
                 triangles.push_back(facet);
+                trianglePhysicsData.push_back(physicsInfo);
+                triangleGroup.push_back(triangleIndex);
+                triangleIndex++;
                 
             } // ignores object identifier 'o', not needed in my renderer yet
 		}
@@ -180,6 +186,7 @@ void Object3DRenderer::readOBJfile(std::string objPath, float scale, glm::vec3 o
 	obj.close();
 	mtl.close();
 
+    objectGrouper.push_back(triangleGroup);
     getVertexNormals();
 }
 
@@ -237,7 +244,7 @@ void Object3DRenderer::rotateCamera(direction d) {
     glm::mat3 moveMatrix;
     if (!lookAt) {
         switch (d) {
-            case PLEFT:
+            case PLEFT: //its cameraOrientation first here because i want these rotations to be about the global origin
                 moveMatrix = glm::mat3({1,0,0}, {0, glm::cos(glm::radians(2.5f)), glm::sin(glm::radians(2.5f))}, {0, -glm::sin(glm::radians(2.5f)), glm::cos(glm::radians(2.5f))});
                 cameraOrientation = cameraOrientation*moveMatrix;
                 break;

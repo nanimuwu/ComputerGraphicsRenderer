@@ -8,12 +8,14 @@ const float pi = 3.1415926535897932384626;
 enum rendererType currentRendererType = RAYTRACED;
 const float lightScalar = 30.0f;
 const float specularPower = 64;
+const float ambient = 0.2f;
 const float softShadowRadius = 0.2f;
 const int lightingPoints = 30;
 
 bool useEnvironmentMap = false;
 const TextureMap &environment = TextureMap("./src/environments/environment_map.ppm");
 
+bool animated = true;
 bool gouraud = false;
 bool phong = false;
 bool hardShadows = true;
@@ -47,6 +49,11 @@ void RayTracedRenderer::generateSampleLightingPoints() {
         lightingSamplePoints.emplace_back(lightPosition + vectorFromLight);
         i++; if (i<lightingPoints) lightingSamplePoints.emplace_back(lightPosition - vectorFromLight);
     }
+}
+
+void RayTracedRenderer::toggleAnimated(){
+    animated = !animated;
+    std::cout<<"Animated "<<animated<<std::endl;
 }
 
 void RayTracedRenderer::toggleEnvironment(){
@@ -274,7 +281,7 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
                             targetTriangle.intersectedTriangle.normal = side * getPhongNormal(vertexNormals[targetTriangle.triangleIndex], targetTriangleBarycentricCoordinates);
                         }
 
-                        updateTerms preReflectLighting = updateColourIntensity(targetTriangle.intersectedTriangle.colour, glm::length(pointToLight), glm::normalize(rayDirection), glm::normalize(pointToLight), side * targetTriangle.intersectedTriangle.normal);
+                        float preReflectSpecularLighting = updateColourIntensity(targetTriangle.intersectedTriangle.colour, glm::length(pointToLight), glm::normalize(rayDirection), glm::normalize(pointToLight), side * targetTriangle.intersectedTriangle.normal).specular;
                         
                         if (fullMirror && mirrors) {
                             mirrorOrigin = targetTriangle.intersectionPoint;
@@ -308,9 +315,9 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
                         }
 
                         Colour minColour = Colour(
-                                    0.2 * targetTriangle.intersectedTriangle.colour.red,
-                                    0.2 * targetTriangle.intersectedTriangle.colour.green,
-                                    0.2 * targetTriangle.intersectedTriangle.colour.blue);
+                                    ambient * targetTriangle.intersectedTriangle.colour.red,
+                                    ambient * targetTriangle.intersectedTriangle.colour.green,
+                                    ambient * targetTriangle.intersectedTriangle.colour.blue);
                         Colour c;
                         
                         //check again for recollision after mirroring
@@ -318,7 +325,7 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
                             if (useEnvironmentMap) {
                                 c = getEnvironmentValue(rayDirection);
                                 //reapplies specular lighting on mirrors
-                                if (fullMirror) c = applyLighting(c, 1.0f, preReflectLighting.specular);
+                                if (fullMirror) c = applyLighting(c, 1.0f, preReflectSpecularLighting);
                             } else {
                                 c = Colour(0,0,0);
                             }
@@ -344,7 +351,7 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
                             }
                             
                             //reapplies specular lighting on mirrors
-                            if (fullMirror) c = applyLighting(c, 1.0f, preReflectLighting.specular);
+                            if (fullMirror) c = applyLighting(c, 1.0f, preReflectSpecularLighting);
 
                             //shadow applier
                             if (hardShadows) {
