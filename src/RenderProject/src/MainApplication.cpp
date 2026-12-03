@@ -80,14 +80,19 @@ void changeAnimation() {
 	currentRenderer->toggleAnimated();
 }
 
+void updateFloorHeight() {
+	currentRenderer->setFloorHeight();
+}
+
 void resetScene() {
 	//does not reset the animation status cus it can be a bit annoying
 	currentRenderer->resetVariables();
 	loadObj(currentRenderer, "./src/models/textured-cornell-box/textured-cornell-box.obj",1, glm::vec3(0.0, 0.0, -2.0), false, glm::vec3(0));
-	loadObj(currentRenderer, "./src/models/sphere-solid/sphere.obj",0.35, glm::vec3(-0.5,-1.0,0.0), true, glm::vec3(0));
-	loadObj(currentRenderer, "./src/models/sphere-mirror/sphere.obj",0.35, glm::vec3(-0.5,-1.0,1.5), false, glm::vec3(0));
+	loadObj(currentRenderer, "./src/models/sphere-mirror/sphere.obj",0.35, glm::vec3(-0.5,-1.0,-1.5), true, glm::vec3(0.0,-0.1, 0.0));
+	loadObj(currentRenderer, "./src/models/sphere-solid/sphere.obj",0.35, glm::vec3(-2.5,-1.9,-3.0), true, glm::vec3(0.0,-0.15, 0.0));
 	// loadObj(currentRenderer, "./src/models/hackspace/logo.obj", 0.003, glm::vec3(-1.0,-1.0,1.1), false, glm::vec3(0));
 	loadObj(currentRenderer, "./src/models/bunny/bunny.obj", 0.7, glm::vec3(0.0,-0.3,-1.5), false, glm::vec3(0));
+	updateFloorHeight();
 }
 
 void handleEvent(SDL_Event event, DrawingWindow &window) {

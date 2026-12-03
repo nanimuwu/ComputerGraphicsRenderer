@@ -7,12 +7,14 @@
 
 void Object3DRenderer::resetVariables() {
     triangles.clear();
+    trianglePhysicsData.clear();
+    objectGrouper.clear();
     vertexNormals.clear(); 
     palette.clear();
     textures.clear();
     reflectives.clear();
     //make sure the below match the defaults
-    cameraPosition = glm::vec3(0.0, 0.0, 4.0);
+    cameraPosition = glm::vec3(0.0, 0.0, 10.0);
     imagePlaneScaling = 160; 
     focalLength = 2.0;
     cameraOrientation = glm::mat3({1,0,0}, {0,1,0}, {0,0,1});
@@ -278,9 +280,19 @@ bool Object3DRenderer::getLookAt() {
     return lookAt;
 }
 
-void Object3DRenderer::setOrientationCentre() {
+void Object3DRenderer::setFloorHeight() {
+    floorHeight = -std::numeric_limits<float>::infinity();
+    for (const ModelTriangle &triangle : triangles) {
+        if (triangle.colour.name == "Cobbles") //yeah im just using the cobbled floor in the cornell i modified to be the floor
+            for (int v = 0; v < 3; v++) floorHeight = std::max(floorHeight, triangle.vertices[v].y); //just picks the highest point, the cornell box floor isnt the same height all around for some reason
+    }
+}
+
+void Object3DRenderer::setOrientationCentre(bool flip) {
     //rotate about y axis
-    glm::mat3 moveMatrix = glm::mat3({glm::cos(glm::radians(2.5f)),0,-glm::sin(glm::radians(2.5f))}, {0, 1, 0}, {glm::sin(glm::radians(2.5f)), 0, glm::cos(glm::radians(2.5f))});
+    float sign = 1.0f;
+    if (flip) sign = -1.0f;
+    glm::mat3 moveMatrix = glm::mat3({glm::cos(glm::radians(sign*2.5f)),0,-glm::sin(glm::radians(sign*2.5f))}, {0, 1, 0}, {glm::sin(glm::radians(sign*2.5f)), 0, glm::cos(glm::radians(sign*2.5f))});
     cameraPosition = moveMatrix*cameraPosition;
 
     //gave up trying to make it work for rotating in all axes because its just 
@@ -301,7 +313,7 @@ void Object3DRenderer::drawRasterisedScene(DrawingWindow &window, rendererType r
     std::vector<std::vector<float>> zDepths (window.width, std::vector<float>(window.height,0));
 
     if (triangles.size() > 0) {
-        if (lookAt) setOrientationCentre();
+        if (lookAt) setOrientationCentre(false);
         for (int i = 0; i < triangles.size();i++) {
             CanvasTriangle targetTriangle;
             for (int j = 0; j <= 2; j++) {

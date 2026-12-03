@@ -18,12 +18,13 @@ class Object3DRenderer: public RasterisedRenderer {
       std::vector<ModelTriangle> triangles;
       std::vector<physics> trianglePhysicsData;
       std::vector<std::vector<int>> objectGrouper;
+      float floorHeight;
       // each column corresponds to the matching vertex in order in the triangle
       std::vector<glm::mat3> vertexNormals; 
       std::vector<Colour> palette;
       std::map<std::string, TextureMap> textures;
       std::map<std::string, std::string> reflectives;
-      glm::vec3 cameraPosition = glm::vec3(0.0, 0.0, 4.0);
+      glm::vec3 cameraPosition = glm::vec3(0.0, 0.0, 10.0);
       float imagePlaneScaling = 160; 
       float focalLength = 2.0;
       glm::mat3 cameraOrientation = glm::mat3({1,0,0}, {0,1,0}, {0,0,1});
@@ -31,7 +32,7 @@ class Object3DRenderer: public RasterisedRenderer {
       glm::vec3 vertical = glm::vec3(0.0 ,1.0 ,0.0);
       glm::vec3 lookAtCentre = glm::vec3(0.0, 0.0, 0.0);
       bool lookAt = false;
-      void setOrientationCentre();
+      void setOrientationCentre(bool flip);
    public:
       void draw(DrawingWindow &window) override;
       void drawRasterisedScene(DrawingWindow &window, rendererType renderType);
@@ -41,6 +42,7 @@ class Object3DRenderer: public RasterisedRenderer {
       void setLookAt(bool value, glm::vec3 targetCentre);
       bool getLookAt();
       void resetVariables();
+      void setFloorHeight();
    private:
       Colour getColour(std::ifstream &mtlFile, std::string targetColour, std::string objPath);
       void getVertexNormals();

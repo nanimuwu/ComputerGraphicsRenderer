@@ -6,7 +6,7 @@
 const float pi = 3.1415926535897932384626;
 
 enum rendererType currentRendererType = RAYTRACED;
-const float lightScalar = 30.0f;
+const float lightScalar = 100.0f;
 const float specularPower = 64;
 const float ambient = 0.2f;
 const float softShadowRadius = 0.2f;
@@ -16,6 +16,10 @@ bool useEnvironmentMap = false;
 const TextureMap &environment = TextureMap("./src/environments/environment_map.ppm");
 
 bool animated = true;
+bool flipAnimation = false;
+int animationCounter = 0;
+const glm::vec3 gravity(0.0, -0.0005, 0.0);
+const float bounceCoefficient = 0.7;
 bool gouraud = false;
 bool phong = false;
 bool hardShadows = true;
@@ -239,9 +243,63 @@ Colour getEnvironmentValue(glm::vec3 normalisedRayDirection) {
                 colour & 0xFF);
 }
 
+void RayTracedRenderer::doAnimation() {
+    int triangleIndex;
+
+    //constant gyration about the centre
+    if (animationCounter < 72) { //36 rotations with 2.5degrees is a quarter semi circle
+        if (animationCounter%2 == 0) { //just to slow down the animation by half, i doubled the counter
+            setOrientationCentre(flipAnimation);
+        }
+        animationCounter++;
+    } else {
+        flipAnimation = !flipAnimation;
+        animationCounter = -animationCounter;
+    }
+
+    for (int objectIndex = 0; objectIndex < objectGrouper.size(); objectIndex++) {
+        bool collided = false;
+
+        if (trianglePhysicsData[objectGrouper[objectIndex][0]].hasPhysics) {
+            for (int i = 0; i < objectGrouper[objectIndex].size(); i++) {
+                //apply gravity to velocity
+                triangleIndex = objectGrouper[objectIndex][i];
+                trianglePhysicsData[triangleIndex].velocity += gravity;
+
+                glm::vec3 &velocity = trianglePhysicsData[triangleIndex].velocity;
+                //apply velocity to positions of vertices
+                for (int vertexIndex = 0; vertexIndex < 3; vertexIndex++) {
+                    triangles[triangleIndex].vertices[vertexIndex] += velocity;
+                    //check if position collides with anything (in this it'll just be the floor)
+                    //just a simple height check - if the vertex is underneath or touching the floor then it means its collided
+                    if (triangles[triangleIndex].vertices[vertexIndex].y <= floorHeight) collided = true;
+                }
+            }
+
+            //if collision detected then set velocity to its negative,     
+            //then reapply velocity to position of all triangles to reset above the bounced surface
+            if (collided) {  
+                for (int i = 0; i < objectGrouper[objectIndex].size(); i++) {
+                    triangleIndex = objectGrouper[objectIndex][i];
+                    trianglePhysicsData[triangleIndex].velocity = -trianglePhysicsData[triangleIndex].velocity;
+                    glm::vec3 &velocity = trianglePhysicsData[triangleIndex].velocity;
+
+                    for (int vertexIndex = 0; vertexIndex < 3; vertexIndex++) {
+                        triangles[triangleIndex].vertices[vertexIndex] += velocity;
+                    }
+
+                    //then apply the bounce coefficient
+                    trianglePhysicsData[triangleIndex].velocity = bounceCoefficient*trianglePhysicsData[triangleIndex].velocity;
+                }
+            }
+        }
+    }
+}
+
 void RayTracedRenderer::draw(DrawingWindow &window) {
     window.clearPixels();
-    if (lookAt) Object3DRenderer::setOrientationCentre();
+    if (lookAt && !animated) Object3DRenderer::setOrientationCentre(false);
+    if (animated) doAnimation();
     switch (currentRendererType) {
         case (RAYTRACED):
             if (gouraud) triangleVertexLighting.assign(triangles.size(), vertexLighting());
@@ -365,7 +423,7 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
                                         minColour.blue + shadowRatio * (c.blue - minColour.blue));
                             }
                         
-                            //if too far away from the light source 
+                            //if too far away from the light source, set to ambient
                             if (glm::length(glm::vec3(c.red, c.green, c.blue)) < glm::length(glm::vec3(minColour.red, minColour.green, minColour.blue))) {
                                 c = minColour;
                             }
