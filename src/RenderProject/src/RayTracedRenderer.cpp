@@ -12,6 +12,8 @@ const float ambient = 0.2f;
 const float softShadowRadius = 0.2f;
 const int lightingPoints = 30;
 
+const int maxMirrorBounces = 4;
+
 bool useEnvironmentMap = false;
 const TextureMap &environment = TextureMap("./src/environments/environment_map.ppm");
 
@@ -243,6 +245,11 @@ Colour getEnvironmentValue(glm::vec3 normalisedRayDirection) {
                 colour & 0xFF);
 }
 
+bool mirrorCheck(RayTriangleIntersection &targetTriangle, std::map<std::string, std::string> &reflectives, bool &mirrorStatus) {
+    auto targetMirror = reflectives.find(targetTriangle.intersectedTriangle.colour.name);
+    return ((targetMirror!=reflectives.end()) && (targetMirror->second == "mirror") && mirrorStatus);
+}
+
 void RayTracedRenderer::doAnimation() {
     int triangleIndex;
 
@@ -318,15 +325,11 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
                     //if hit triangle
                     if (targetTriangle.triangleIndex != -1) {
                         
-                        bool fullMirror(false);
-                        glm::vec3 mirrorOrigin;
                         //check for mirror
-                        auto targetMirror = reflectives.find(targetTriangle.intersectedTriangle.colour.name);
-                        if (targetMirror!=reflectives.end()) {
-                            if (targetMirror->second == "mirror") {
-                                fullMirror = mirrors;
-                            }
-                        }
+                        bool fullMirror = mirrorCheck(targetTriangle, reflectives, mirrors);
+                        glm::vec3 mirrorOrigin;
+                        bool reReflected(false);
+
 
                         glm::vec3 pointToLight = lightPosition - targetTriangle.intersectionPoint;
                         IntersectionResult lightIntersectionResult = getClosestIntersection(targetTriangle.intersectionPoint, glm::normalize(pointToLight));
@@ -341,21 +344,33 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
 
                         float preReflectSpecularLighting = updateColourIntensity(targetTriangle.intersectedTriangle.colour, glm::length(pointToLight), glm::normalize(rayDirection), glm::normalize(pointToLight), side * targetTriangle.intersectedTriangle.normal).specular;
                         
-                        if (fullMirror && mirrors) {
+                        int bounces = 0;
+
+                        while ((fullMirror && mirrors) && (bounces < maxMirrorBounces)) {
                             mirrorOrigin = targetTriangle.intersectionPoint;
+                            if (phong) {
+                                targetTriangle.intersectedTriangle.normal = getPhongNormal(vertexNormals[targetTriangle.triangleIndex], targetTriangleBarycentricCoordinates);
+                            }
                             rayDirection = getBouncedLightDirection(rayDirection, targetTriangle.intersectedTriangle.normal);
                             intersection = getClosestIntersection(mirrorOrigin, rayDirection);
                             targetTriangle = intersection.targetTriangle;
                             targetTriangleBarycentricCoordinates = intersection.barycentric;
-                            if (targetTriangle.triangleIndex != -1) {
-                                pointToLight = lightPosition - targetTriangle.intersectionPoint;
-                                lightIntersectionResult = getClosestIntersection(targetTriangle.intersectionPoint, glm::normalize(pointToLight));
-                                lightIntersection = lightIntersectionResult.targetTriangle;
-                            }
+                            reReflected = true;
+                            bounces++;
+                            fullMirror = mirrorCheck(targetTriangle, reflectives, mirrors);
+                        }
+
+                        if (reReflected) {
                             if (glm::dot(targetTriangle.intersectedTriangle.normal, rayDirection) > 0.0f) {
                                 side = -1.0f; 
                             } else {
                                 side = 1.0f;
+                            }
+                            if (targetTriangle.triangleIndex != -1) {
+                                pointToLight = lightPosition - targetTriangle.intersectionPoint;
+                                lightIntersectionResult = getClosestIntersection(targetTriangle.intersectionPoint, glm::normalize(pointToLight));
+                                lightIntersection = lightIntersectionResult.targetTriangle;
+                                if (phong) targetTriangle.intersectedTriangle.normal = side * getPhongNormal(vertexNormals[targetTriangle.triangleIndex], targetTriangleBarycentricCoordinates);
                             }
                         }
                     
