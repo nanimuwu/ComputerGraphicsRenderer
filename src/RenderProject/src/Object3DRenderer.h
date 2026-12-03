@@ -32,7 +32,7 @@ class Object3DRenderer: public RasterisedRenderer {
       glm::vec3 vertical = glm::vec3(0.0 ,1.0 ,0.0);
       glm::vec3 lookAtCentre = glm::vec3(0.0, 0.0, 0.0);
       bool lookAt = false;
-      void setOrientationCentre(bool flip);
+      void setOrientationCentre(float xDegrees = 2.5f, float yDegrees = 0.0f);
    public:
       void draw(DrawingWindow &window) override;
       void drawRasterisedScene(DrawingWindow &window, rendererType renderType);

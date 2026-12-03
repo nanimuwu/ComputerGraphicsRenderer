@@ -11,7 +11,6 @@ const float specularPower = 64;
 const float ambient = 0.2f;
 const float softShadowRadius = 0.2f;
 const int lightingPoints = 30;
-
 const int maxMirrorBounces = 4;
 
 bool useEnvironmentMap = false;
@@ -19,9 +18,22 @@ const TextureMap &environment = TextureMap("./src/environments/environment_map.p
 
 bool animated = true;
 bool flipAnimation = false;
-int animationCounter = 0;
+int animationCounter = 0;  
+const float sinCycle = 2.0f * pi; //2 pi is a full cycle of sin in radians
+
+float animationPhaseX = 0.0f;
+const float rateOfGyrationX = 288.0f;
+const float animationAmplitudeX = 90.0f; //quarter turn
+const float animationPhaseStepX = sinCycle / rateOfGyrationX; 
+
+float animationPhaseY = 0.0f;
+const float rateOfGyrationY = 72.0f;
+const float animationAmplitudeY = 2.0f;
+const float animationPhaseStepY = sinCycle / rateOfGyrationY; 
+
 const glm::vec3 gravity(0.0, -0.0005, 0.0);
 const float bounceCoefficient = 0.7;
+
 bool gouraud = false;
 bool phong = false;
 bool hardShadows = true;
@@ -103,6 +115,8 @@ void RayTracedRenderer::setRenderType(rendererType renderType) {
 
 void RayTracedRenderer::resetVariables() {
     Object3DRenderer::resetVariables();
+    animationPhaseX = 0;
+    animationPhaseY = 0;
     gouraud = false;
     phong = false;
     hardShadows = true;
@@ -254,15 +268,18 @@ void RayTracedRenderer::doAnimation() {
     int triangleIndex;
 
     //constant gyration about the centre
-    if (animationCounter < 72) { //36 rotations with 2.5degrees is a quarter semi circle
-        if (animationCounter%2 == 0) { //just to slow down the animation by half, i doubled the counter
-            setOrientationCentre(flipAnimation);
-        }
-        animationCounter++;
-    } else {
-        flipAnimation = !flipAnimation;
-        animationCounter = -animationCounter;
-    }
+    float previousAngleX = animationAmplitudeX * std::sin(animationPhaseX); //camera movement starts in middle so sin is used
+    float previousAngleY = animationAmplitudeY * (1.0f - std::cos(animationPhaseY)); //cus the camera movement starts at the bottom instead of the middle its cosine
+    
+    animationPhaseX += animationPhaseStepX;
+    animationPhaseY += animationPhaseStepY;
+
+    if (animationPhaseX > sinCycle) animationPhaseX -= sinCycle; //resets after a full sin cycle has finished
+    if (animationPhaseY > sinCycle) animationPhaseY -= sinCycle; 
+
+    float currentAngleX = animationAmplitudeX * std::sin(animationPhaseX);
+    float currentAngleY = animationAmplitudeY * (1.0f - std::cos(animationPhaseY));
+    setOrientationCentre(currentAngleX - previousAngleX, currentAngleY - previousAngleY);
 
     for (int objectIndex = 0; objectIndex < objectGrouper.size(); objectIndex++) {
         bool collided = false;
@@ -305,7 +322,7 @@ void RayTracedRenderer::doAnimation() {
 
 void RayTracedRenderer::draw(DrawingWindow &window) {
     window.clearPixels();
-    if (lookAt && !animated) Object3DRenderer::setOrientationCentre(false);
+    if (lookAt && !animated) Object3DRenderer::setOrientationCentre();
     if (animated) doAnimation();
     switch (currentRendererType) {
         case (RAYTRACED):
@@ -357,7 +374,7 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
                             targetTriangleBarycentricCoordinates = intersection.barycentric;
                             reReflected = true;
                             bounces++;
-                            fullMirror = mirrorCheck(targetTriangle, reflectives, mirrors);
+                            fullMirror = (targetTriangle.triangleIndex != -1) && mirrorCheck(targetTriangle, reflectives, mirrors);
                         }
 
                         if (reReflected) {

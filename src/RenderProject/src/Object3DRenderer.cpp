@@ -288,18 +288,21 @@ void Object3DRenderer::setFloorHeight() {
     }
 }
 
-void Object3DRenderer::setOrientationCentre(bool flip) {
+void Object3DRenderer::setOrientationCentre(float xDegrees, float yDegrees) {
     //rotate about y axis
-    float sign = 1.0f;
-    if (flip) sign = -1.0f;
-    glm::mat3 moveMatrix = glm::mat3({glm::cos(glm::radians(sign*2.5f)),0,-glm::sin(glm::radians(sign*2.5f))}, {0, 1, 0}, {glm::sin(glm::radians(sign*2.5f)), 0, glm::cos(glm::radians(sign*2.5f))});
+    float xrads = glm::radians(xDegrees);
+    glm::mat3 moveMatrix = glm::mat3({glm::cos(xrads),0,-glm::sin(xrads)}, {0, 1, 0}, {glm::sin(xrads), 0, glm::cos(xrads)});
     cameraPosition = moveMatrix*cameraPosition;
+
+    cameraPosition.y += yDegrees;
 
     //gave up trying to make it work for rotating in all axes because its just 
     //too much work for no marks and like i could get it to work but like nah
     
     //if possible try to make it manual lookat
     //TODO: add vertical lookat too
+    // actually i considered the TODO above and i came to the conlusion of hell no lmao not worth it 
+    // just for the rasterised version to break 
     glm::vec3 forward = glm::normalize(cameraPosition - lookAtCentre);
     glm::vec3 right = glm::normalize(glm::cross(vertical, forward));
     glm::vec3 up = glm::normalize(glm::cross(forward, right));
