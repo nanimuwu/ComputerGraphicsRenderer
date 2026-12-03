@@ -282,9 +282,11 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
                             intersection = getClosestIntersection(mirrorOrigin, rayDirection);
                             targetTriangle = intersection.targetTriangle;
                             targetTriangleBarycentricCoordinates = intersection.barycentric;
-                            pointToLight = lightPosition - targetTriangle.intersectionPoint;
-                            lightIntersectionResult = getClosestIntersection(targetTriangle.intersectionPoint, glm::normalize(pointToLight));
-                            lightIntersection = lightIntersectionResult.targetTriangle;
+                            if (targetTriangle.triangleIndex != -1) {
+                                pointToLight = lightPosition - targetTriangle.intersectionPoint;
+                                lightIntersectionResult = getClosestIntersection(targetTriangle.intersectionPoint, glm::normalize(pointToLight));
+                                lightIntersection = lightIntersectionResult.targetTriangle;
+                            }
                             if (glm::dot(targetTriangle.intersectedTriangle.normal, rayDirection) > 0.0f) {
                                 side = -1.0f; 
                             } else {
@@ -312,10 +314,14 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
                         Colour c;
                         
                         //check again for recollision after mirroring
-                        if (targetTriangle.triangleIndex == -1 && useEnvironmentMap) {
-                            c = getEnvironmentValue(rayDirection);
-                            //reapplies specular lighting on mirrors
-                            if (fullMirror) c = applyLighting(c, 1.0f, preReflectLighting.specular);
+                        if (targetTriangle.triangleIndex == -1) {
+                            if (useEnvironmentMap) {
+                                c = getEnvironmentValue(rayDirection);
+                                //reapplies specular lighting on mirrors
+                                if (fullMirror) c = applyLighting(c, 1.0f, preReflectLighting.specular);
+                            } else {
+                                c = Colour(0,0,0);
+                            }
                         } else {
                             if (gouraud) {
                                 if (side < 0.0f) {
