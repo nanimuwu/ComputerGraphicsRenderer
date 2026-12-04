@@ -41,6 +41,24 @@ bool mirrors = false;
 bool bokeh = false;
 const TextureMap &bokehTemplate = TextureMap("./src/bokeh/hexagon_bokeh.ppm");
 
+std::vector<float> bokehLoader() {
+    std::vector<float> kernelValues(bokehTemplate.width*bokehTemplate.height, 0.0f);
+    for (int i = 0; i < bokehTemplate.pixels.size(); i++) {
+        uint32_t pixelValue = bokehTemplate.pixels[i];
+        kernelValues[i] = (((pixelValue >> 16) & 0xFF) + ((pixelValue >> 8) & 0xFF) + (pixelValue & 0xFF)) / (3.0f * 255.0f); //averaged, then normalised between 0 and 1
+    }
+    return kernelValues;
+}
+
+float focusDistance = 10.0f;
+float apertureRadius = 0.3f;
+const float maxBlurRadius = 12.0f;
+const float highlightBoost = 20.0f;
+const float infDepth = std::numeric_limits<float>::infinity();
+std::vector<float> bokehKernelValues = bokehLoader();
+std::vector<Colour> frameColour;
+std::vector<float> zDepth;
+
 struct vertexLighting {
     std::array<float,3> mults;
     std::array<float,3> speculars;
@@ -147,7 +165,7 @@ Colour getTexturePixelColour(TexturePoint t0, TexturePoint t1, TexturePoint t2, 
 
 IntersectionResult RayTracedRenderer::getClosestIntersection(glm::vec3 startingPoint, glm::vec3 rayDirection){
     
-    IntersectionResult output; output.targetTriangle.distanceFromCamera = std::numeric_limits<float>::infinity();
+    IntersectionResult output; output.targetTriangle.distanceFromCamera = infDepth;
     bool found = false;
 
     for (int i = 0; i<triangles.size(); i++) {
