@@ -109,6 +109,7 @@ void handleEvent(SDL_Event event, DrawingWindow &window) {
 		else if (event.key.keysym.sym == SDLK_d) transformCamera(currentRenderer, PDOWN);
 		else if (event.key.keysym.sym == SDLK_PERIOD) transformCamera(currentRenderer, RYP);
 		else if (event.key.keysym.sym == SDLK_COMMA) transformCamera(currentRenderer, RYN);
+		
 		else if (event.key.keysym.sym == SDLK_1) changeRenderer(WIREFRAME);
 		else if (event.key.keysym.sym == SDLK_2) changeRenderer(RASTERISED);
 		else if (event.key.keysym.sym == SDLK_3) changeRenderer(RAYTRACED);

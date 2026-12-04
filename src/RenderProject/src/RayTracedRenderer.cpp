@@ -37,8 +37,10 @@ const float bounceCoefficient = 0.7;
 bool gouraud = false;
 bool phong = false;
 bool hardShadows = true;
-bool bokeh = false;
 bool mirrors = false;
+bool bokeh = false;
+const TextureMap &bokehTemplate = TextureMap("./src/bokeh/hexagon_bokeh.ppm");
+
 struct vertexLighting {
     std::array<float,3> mults;
     std::array<float,3> speculars;
