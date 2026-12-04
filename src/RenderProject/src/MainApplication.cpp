@@ -43,6 +43,11 @@ void transformCamera(RayTracedRenderer* currentRenderer, direction d){
 	}
 }
 
+void changeOrbit() {
+	currentRenderer->toggleOrbit();
+	std::cout<<"Orbit " <<currentRenderer->getLookAt()<<std::endl;
+}
+
 void toggleLookAt() {
 	currentRenderer->setLookAt(!(currentRenderer->getLookAt()), glm::vec3(0.0, 0.0, 0.0));
 	std::cout<<"Look at " <<currentRenderer->getLookAt()<<std::endl;
@@ -114,6 +119,7 @@ void handleEvent(SDL_Event event, DrawingWindow &window) {
 		else if (event.key.keysym.sym == SDLK_d) transformCamera(currentRenderer, PDOWN);
 		else if (event.key.keysym.sym == SDLK_PERIOD) transformCamera(currentRenderer, RYP);
 		else if (event.key.keysym.sym == SDLK_COMMA) transformCamera(currentRenderer, RYN);
+		else if (event.key.keysym.sym == SDLK_o) changeOrbit(); //note: bricks on rasterised if objects go near or behind the viewing plane due to a divide by 0 error with the z depths
 
 		else if (event.key.keysym.sym == SDLK_1) changeRenderer(WIREFRAME);
 		else if (event.key.keysym.sym == SDLK_2) changeRenderer(RASTERISED);

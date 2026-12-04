@@ -31,7 +31,9 @@ class Object3DRenderer: public RasterisedRenderer {
       glm::vec3 lightPosition = glm::vec3(0.0, 0.8, 0.0);
       glm::vec3 vertical = glm::vec3(0.0 ,1.0 ,0.0);
       glm::vec3 lookAtCentre = glm::vec3(0.0, 0.0, 0.0);
+      bool orbit = false;
       bool lookAt = false;
+      void orbitCentre();
       void setOrientationCentre(float xDegrees = 2.5f, float yDegrees = 0.0f);
    public:
       void draw(DrawingWindow &window) override;
@@ -39,6 +41,7 @@ class Object3DRenderer: public RasterisedRenderer {
       void readOBJfile(std::string objPath, float scale, glm::vec3 offset, bool fallingPhysics, glm::vec3 initialVelocity);
       void translateCamera(direction d);
       void rotateCamera(direction d);
+      void toggleOrbit();
       void setLookAt(bool value, glm::vec3 targetCentre);
       bool getLookAt();
       void resetVariables();

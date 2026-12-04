@@ -156,7 +156,9 @@ Colour getTexturePixelColour(TexturePoint t0, TexturePoint t1, TexturePoint t2, 
     float w = 1-u-v;
     float targetX = t0.x*w + t1.x*u + t2.x*v;
     float targetY = t0.y*w + t1.y*u + t2.y*v;
-    uint32_t rawColour = tMap.pixels[tMap.width*round(tMap.height*targetY) + round(tMap.width*targetX)];
+    int px = glm::clamp(int(std::round(tMap.width * targetX)), 0, int(tMap.width) - 1);
+    int py = glm::clamp(int(std::round(tMap.height * targetY)), 0, int(tMap.height) - 1);
+    uint32_t rawColour = tMap.pixels[py * tMap.width + px];
     Colour colour = Colour(
         (rawColour>>16) & 0xFF,
         (rawColour>>8) & 0xFF,
@@ -420,6 +422,7 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
         frameColours = std::vector<Colour>(window.width*window.height, Colour(0,0,0));
         zDepths = std::vector<float>(window.width*window.height, infDepth);
     }
+    if (orbit && !animated) orbitCentre();
     if (lookAt && !animated) Object3DRenderer::setOrientationCentre();
     if (animated) doAnimation();
     switch (currentRendererType) {

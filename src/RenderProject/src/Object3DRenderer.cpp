@@ -22,6 +22,7 @@ void Object3DRenderer::resetVariables() {
     vertical = glm::vec3(0.0 ,1.0 ,0.0);
     lookAtCentre = glm::vec3(0.0, 0.0, 0.0);
     lookAt = false;
+    orbit = false;
 }
 
 
@@ -270,9 +271,19 @@ void Object3DRenderer::rotateCamera(direction d) {
         cameraOrientation[2] = glm::normalize(cameraOrientation[2]);
     }    
 }
+void Object3DRenderer::toggleOrbit() {
+    orbit = !orbit;
+}
+
+void Object3DRenderer::orbitCentre() {
+    glm::mat3 moveMatrix = glm::mat3({glm::cos(glm::radians(2.5f)),0,-glm::sin(glm::radians(2.5f))}, {0, 1, 0}, {glm::sin(glm::radians(2.5f)), 0, glm::cos(glm::radians(2.5f))});
+    cameraPosition = moveMatrix*cameraPosition;
+    std::cout << "Orbiting: current position " << cameraPosition.x << ", " << cameraPosition.y << ", " << cameraPosition.z << std::endl;
+}
 
 void Object3DRenderer::setLookAt(bool value, glm::vec3 targetCentre) {
     lookAt = value;
+    if (value) orbit = false;
     lookAtCentre = targetCentre;
 }
 
