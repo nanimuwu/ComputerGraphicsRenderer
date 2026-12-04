@@ -52,9 +52,9 @@ std::vector<float> bokehLoader() {
     return kernelValues;
 }
 
-float focusDistance = 10.0f;
+float focusDistance = 10.0f; //in world z distance
 float apertureRadius = 0.15f;
-const float maxBlurRadius = 12.0f;
+const float maxBlurRadius = 12.0f; //in pixels
 const float highlightBoost = 20.0f;
 const float infDepth = std::numeric_limits<float>::infinity();
 std::vector<float> bokehKernelValues = bokehLoader();
