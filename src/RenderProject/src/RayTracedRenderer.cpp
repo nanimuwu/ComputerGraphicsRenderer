@@ -15,6 +15,8 @@ const int maxMirrorBounces = 4;
 
 bool useEnvironmentMap = false;
 const TextureMap &environment = TextureMap("./src/environments/environment_map.ppm");
+//gonna cite my source, got the image from https://texturify.com/category/environment-panoramas.html
+//specific one is from https://texturify.com/stock-photo/medieval-town-at-blue-hour-10141.html
 
 bool animated = true;
 bool flipAnimation = false;
@@ -31,14 +33,34 @@ const float rateOfGyrationY = 72.0f;
 const float animationAmplitudeY = 2.0f;
 const float animationPhaseStepY = sinCycle / rateOfGyrationY; 
 
-const glm::vec3 gravity(0.0, -0.0005, 0.0);
+const glm::vec3 gravity(0.0, -0.0015, 0.0);
 const float bounceCoefficient = 0.7;
 
 bool gouraud = false;
 bool phong = false;
 bool hardShadows = true;
-bool bokeh = false;
 bool mirrors = false;
+bool bokeh = false;
+const TextureMap &bokehTemplate = TextureMap("./src/bokeh/hexagon_bokeh.ppm");
+
+std::vector<float> bokehLoader() {
+    std::vector<float> kernelValues(bokehTemplate.width*bokehTemplate.height, 0.0f);
+    for (int i = 0; i < bokehTemplate.pixels.size(); i++) {
+        uint32_t pixelValue = bokehTemplate.pixels[i];
+        kernelValues[i] = (((pixelValue >> 16) & 0xFF) + ((pixelValue >> 8) & 0xFF) + (pixelValue & 0xFF)) / (3.0f * 255.0f); //averaged, then normalised between 0 and 1
+    }
+    return kernelValues;
+}
+
+float focusDistance = 10.0f;
+float apertureRadius = 0.15f;
+const float maxBlurRadius = 12.0f;
+const float highlightBoost = 20.0f;
+const float infDepth = std::numeric_limits<float>::infinity();
+std::vector<float> bokehKernelValues = bokehLoader();
+std::vector<Colour> frameColours;
+std::vector<float> zDepths;
+
 struct vertexLighting {
     std::array<float,3> mults;
     std::array<float,3> speculars;
@@ -145,7 +167,7 @@ Colour getTexturePixelColour(TexturePoint t0, TexturePoint t1, TexturePoint t2, 
 
 IntersectionResult RayTracedRenderer::getClosestIntersection(glm::vec3 startingPoint, glm::vec3 rayDirection){
     
-    IntersectionResult output; output.targetTriangle.distanceFromCamera = std::numeric_limits<float>::infinity();
+    IntersectionResult output; output.targetTriangle.distanceFromCamera = infDepth;
     bool found = false;
 
     for (int i = 0; i<triangles.size(); i++) {
@@ -320,8 +342,84 @@ void RayTracedRenderer::doAnimation() {
     }
 }
 
+void RayTracedRenderer::bokehFilter(DrawingWindow &window) {
+    const int windowWidth = window.width;
+    const int windowHeight = window.height;
+    const int roundedBlurRadius = (int)std::ceil(maxBlurRadius); //max blur can have decimals so round up for cleaner looping
+    const float pixelsPerUnit = imagePlaneScaling * focalLength / focusDistance;
+
+    //finds circle of confusion for every pixel
+    std::vector<float> radiusCoC(windowWidth * windowHeight); //circle of confusion radius
+    for (int i = 0; i < radiusCoC.size(); i++) {
+        float z = zDepths[i];
+        float distanceRatio = 1.0f;
+        if (!std::isinf(z)) distanceRatio = (std::abs(z - focusDistance) / z); //distance ratio determines how much bokeh to apply; if at focusDistance the ratio is 0
+        radiusCoC[i] = glm::clamp(apertureRadius * distanceRatio * pixelsPerUnit, 0.0f, maxBlurRadius);
+    }
+
+    //for each neighbour whose radius overlaps with the current pixel's radius, apply a blur
+    for (int y = 0; y < windowHeight; y++) {
+        for (int x = 0; x < windowWidth; x++) {
+            int currentPixelIndex = y * windowWidth + x;
+            float currentBokehRadius = radiusCoC[currentPixelIndex];
+            float currentPixelDepth = zDepths[currentPixelIndex];
+            glm::vec3 colourSum(0.0f);
+            float weightSum = 0.0f;
+
+            for (int currentPixelOffsetY = -roundedBlurRadius; currentPixelOffsetY <= roundedBlurRadius; currentPixelOffsetY++) {
+                int neighbourPixelOffsetY = y + currentPixelOffsetY;
+                if (neighbourPixelOffsetY < 0 || neighbourPixelOffsetY >= windowHeight) continue; //if outside the window constraints, just skip this loop
+                for (int currentPixelOffsetX = -roundedBlurRadius; currentPixelOffsetX <= roundedBlurRadius; currentPixelOffsetX++) {
+                    int neighbourPixelOffsetX = x + currentPixelOffsetX;
+                    if (neighbourPixelOffsetX < 0 || neighbourPixelOffsetX >= windowWidth) continue; //if outside the window constraints, just skip this loop
+
+                    int neighbourPixelIndex = neighbourPixelOffsetY * windowWidth + neighbourPixelOffsetX;
+                    float neighbourBokehRadius = std::max(radiusCoC[neighbourPixelIndex], 1.0f); //minimum radius of 1 just applies a 1 pixel blur which just mean nothing happens
+                    if (std::abs(currentPixelOffsetX) > neighbourBokehRadius || std::abs(currentPixelOffsetY) > neighbourBokehRadius) continue; //if the offset is outside the radius of influence, exit the loop
+
+                    //the overlap is where the currentpixel places on the neighbour's bokeh
+                    float bokehOverlapPositionX = 0.5f - 0.5f * currentPixelOffsetX / neighbourBokehRadius; 
+                    float bokehOverlapPositionY = 0.5f - 0.5f * currentPixelOffsetY / neighbourBokehRadius;
+                    int bokehIndexX = std::min(int(bokehTemplate.width) - 1, int((bokehOverlapPositionX * bokehTemplate.width)));
+                    int bokehIndexY = std::min(int(bokehTemplate.height) - 1, int((bokehOverlapPositionY * bokehTemplate.height)));
+                    float neighbourKernelBrightness = bokehKernelValues[bokehIndexY * bokehTemplate.width + bokehIndexX];
+                    if (neighbourKernelBrightness <= 0.0f) continue; //exit loop if the part of the kernel is black so it doesn't affect the bokeh
+
+                    float weight = neighbourKernelBrightness / (neighbourBokehRadius * neighbourBokehRadius); // a bigger bokeh spreads the same light over more pixels
+
+                    //if neighbour in front then naturally blur is going to be applied to the current pixel
+                    //if neighbour behind current pixel, alter how much blur is applied based on how blurry the current pixel is 
+                    //lets more of the neighbour through the blurrier the current pixel is
+                    if (zDepths[neighbourPixelIndex] > currentPixelDepth) weight *= std::min(1.0f, currentBokehRadius / neighbourBokehRadius);
+
+                    glm::vec3 neighbourColour = glm::vec3(frameColours[neighbourPixelIndex].red, frameColours[neighbourPixelIndex].green, frameColours[neighbourPixelIndex].blue);
+                    
+                    //boost near-white pixels (brightness over 0.85) so highlights keep their hexagon shape
+                    //otherwise ignore it
+                    if (neighbourBokehRadius > 1.0f) { //only apply if the neighbour actually applied a bokeh
+                        float brightness = (neighbourColour.x + neighbourColour.y + neighbourColour.z) / (3.0f * 255.0f);
+                        neighbourColour *= 1.0f + highlightBoost * std::max(0.0f, (brightness - 0.85f) / 0.15f);
+                    }
+                    colourSum += weight * neighbourColour;
+                    weightSum += weight;
+                }
+            }
+
+            glm::vec3 out = colourSum / weightSum;
+            if (weightSum <= 0.0f) out = glm::vec3(frameColours[currentPixelIndex].red, frameColours[currentPixelIndex].green, frameColours[currentPixelIndex].blue); // if nothing happened return to default
+            out = glm::min(out, glm::vec3(255.0f));
+            uint32_t colour = (255 << 24) + ((int)out.x << 16) + ((int)out.y << 8) + (int)out.z;
+            window.setPixelColour(x, y, colour);
+        }
+    }
+}
+
 void RayTracedRenderer::draw(DrawingWindow &window) {
     window.clearPixels();
+    if (bokeh) {
+        frameColours = std::vector<Colour>(window.width*window.height, Colour(0,0,0));
+        zDepths = std::vector<float>(window.width*window.height, infDepth);
+    }
     if (lookAt && !animated) Object3DRenderer::setOrientationCentre();
     if (animated) doAnimation();
     switch (currentRendererType) {
@@ -338,6 +436,9 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
                     IntersectionResult intersection = getClosestIntersection(cameraPosition, rayDirection);
                     RayTriangleIntersection targetTriangle = intersection.targetTriangle;
                     glm::vec3 targetTriangleBarycentricCoordinates = intersection.barycentric;
+
+                    glm::vec3 initialRayDirection = rayDirection;
+                    float pathLength = infDepth; if (targetTriangle.triangleIndex != -1) pathLength = targetTriangle.distanceFromCamera;
                     
                     //if hit triangle
                     if (targetTriangle.triangleIndex != -1) {
@@ -346,7 +447,6 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
                         bool fullMirror = mirrorCheck(targetTriangle, reflectives, mirrors);
                         glm::vec3 mirrorOrigin;
                         bool reReflected(false);
-
 
                         glm::vec3 pointToLight = lightPosition - targetTriangle.intersectionPoint;
                         IntersectionResult lightIntersectionResult = getClosestIntersection(targetTriangle.intersectionPoint, glm::normalize(pointToLight));
@@ -372,6 +472,11 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
                             intersection = getClosestIntersection(mirrorOrigin, rayDirection);
                             targetTriangle = intersection.targetTriangle;
                             targetTriangleBarycentricCoordinates = intersection.barycentric;
+                            if (targetTriangle.triangleIndex == -1) {
+                                pathLength = infDepth;
+                            } else {
+                                pathLength += targetTriangle.distanceFromCamera;
+                            }
                             reReflected = true;
                             bounces++;
                             fullMirror = (targetTriangle.triangleIndex != -1) && mirrorCheck(targetTriangle, reflectives, mirrors);
@@ -463,12 +568,20 @@ void RayTracedRenderer::draw(DrawingWindow &window) {
 
                         uint32_t colour = (255 << 24) + (c.red << 16) + (c.green << 8) + c.blue;
                         window.setPixelColour(x, y, colour);
+                        if (bokeh) frameColours[y * window.width + x] = c;
                     } else if (useEnvironmentMap) {
                         Colour c = getEnvironmentValue(rayDirection);
                         uint32_t colour = (255 << 24) + (c.red << 16) + (c.green << 8) + c.blue;
                         window.setPixelColour(x, y, colour);
+                        if (bokeh) frameColours[y * window.width + x] = c;
+                    }
+                    if (bokeh) {
+                        zDepths[y*window.width + x] = pathLength * glm::dot(initialRayDirection, -cameraOrientation[2]); //gets z component of direct distance
                     }
                 }
+            }
+            if (bokeh) {
+                bokehFilter(window);
             }
             break;
 

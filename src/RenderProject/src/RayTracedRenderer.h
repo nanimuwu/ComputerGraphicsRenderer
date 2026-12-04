@@ -25,4 +25,5 @@ class RayTracedRenderer: public Object3DRenderer {
         void updateTriangleVertexInfo(RayTriangleIntersection &targetTriangle, glm::vec3 rayOrigin);
         float softShadowLighting(glm::vec3 targetPoint);
         void doAnimation();
+        void bokehFilter(DrawingWindow &window);
 };

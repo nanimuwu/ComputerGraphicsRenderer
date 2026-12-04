@@ -69,6 +69,7 @@ Testing/
 .cache/
 
 *.DS_Store
-*/saved-frames/
+saved-frames/
+output*
 .vscode
 .vs
