@@ -33,7 +33,7 @@ const float rateOfGyrationY = 72.0f;
 const float animationAmplitudeY = 2.0f;
 const float animationPhaseStepY = sinCycle / rateOfGyrationY; 
 
-const glm::vec3 gravity(0.0, -0.0005, 0.0);
+const glm::vec3 gravity(0.0, -0.0015, 0.0);
 const float bounceCoefficient = 0.7;
 
 bool gouraud = false;
@@ -343,61 +343,70 @@ void RayTracedRenderer::doAnimation() {
 }
 
 void RayTracedRenderer::bokehFilter(DrawingWindow &window) {
-    const int W = window.width, H = window.height;
-    const int R = (int)std::ceil(maxBlurRadius);
+    const int windowWidth = window.width;
+    const int windowHeight = window.height;
+    const int roundedBlurRadius = (int)std::ceil(maxBlurRadius); //max blur can have decimals so round up for cleaner looping
     const float pixelsPerUnit = imagePlaneScaling * focalLength / focusDistance;
 
-    // 1. blur radius (circle of confusion) of every pixel, in pixels
-    std::vector<float> radius((size_t)W * H);
-    for (size_t k = 0; k < radius.size(); k++) {
-        float z = zDepths[k];
-        float ratio = std::isinf(z) ? 1.0f : std::abs(z - focusDistance) / z;
-        radius[k] = glm::clamp(apertureRadius * ratio * pixelsPerUnit, 0.0f, maxBlurRadius);
+    //finds circle of confusion for every pixel
+    std::vector<float> radiusCoC(windowWidth * windowHeight); //circle of confusion radius
+    for (int i = 0; i < radiusCoC.size(); i++) {
+        float z = zDepths[i];
+        float distanceRatio = 1.0f;
+        if (!std::isinf(z)) distanceRatio = (std::abs(z - focusDistance) / z); //distance ratio determines how much bokeh to apply; if at focusDistance the ratio is 0
+        radiusCoC[i] = glm::clamp(apertureRadius * distanceRatio * pixelsPerUnit, 0.0f, maxBlurRadius);
     }
 
-    // 2. each pixel p collects colour from every neighbour q whose hexagon covers p
-    for (int y = 0; y < H; y++) {
-        for (int x = 0; x < W; x++) {
-            size_t kp = (size_t)y * W + x;
-            float radiusP = radius[kp], depthP = zDepths[kp];
-            glm::vec3 sum(0.0f);
+    //for each neighbour whose radius overlaps with the current pixel's radius, apply a blur
+    for (int y = 0; y < windowHeight; y++) {
+        for (int x = 0; x < windowWidth; x++) {
+            int currentPixelIndex = y * windowWidth + x;
+            float currentBokehRadius = radiusCoC[currentPixelIndex];
+            float currentPixelDepth = zDepths[currentPixelIndex];
+            glm::vec3 colourSum(0.0f);
             float weightSum = 0.0f;
 
-            for (int dy = -R; dy <= R; dy++) {
-                int qy = y + dy;
-                if (qy < 0 || qy >= H) continue;
-                for (int dx = -R; dx <= R; dx++) {
-                    int qx = x + dx;
-                    if (qx < 0 || qx >= W) continue;
+            for (int currentPixelOffsetY = -roundedBlurRadius; currentPixelOffsetY <= roundedBlurRadius; currentPixelOffsetY++) {
+                int neighbourPixelOffsetY = y + currentPixelOffsetY;
+                if (neighbourPixelOffsetY < 0 || neighbourPixelOffsetY >= windowHeight) continue; //if outside the window constraints, just skip this loop
+                for (int currentPixelOffsetX = -roundedBlurRadius; currentPixelOffsetX <= roundedBlurRadius; currentPixelOffsetX++) {
+                    int neighbourPixelOffsetX = x + currentPixelOffsetX;
+                    if (neighbourPixelOffsetX < 0 || neighbourPixelOffsetX >= windowWidth) continue; //if outside the window constraints, just skip this loop
 
-                    size_t kq = (size_t)qy * W + qx;
-                    float radiusQ = std::max(radius[kq], 1.0f);                  // a sharp pixel only covers itself
-                    if (std::abs(dx) > radiusQ || std::abs(dy) > radiusQ) continue;   // p is outside q's hexagon box
+                    int neighbourPixelIndex = neighbourPixelOffsetY * windowWidth + neighbourPixelOffsetX;
+                    float neighbourBokehRadius = std::max(radiusCoC[neighbourPixelIndex], 1.0f); //minimum radius of 1 just applies a 1 pixel blur which just mean nothing happens
+                    if (std::abs(currentPixelOffsetX) > neighbourBokehRadius || std::abs(currentPixelOffsetY) > neighbourBokehRadius) continue; //if the offset is outside the radius of influence, exit the loop
 
-                    // where p sits inside q's hexagon template (p is at (-dx, -dy) from q)
-                    float tx = 0.5f - 0.5f * dx / radiusQ;
-                    float ty = 0.5f - 0.5f * dy / radiusQ;
-                    int ix = std::min(int(bokehTemplate.width) - 1, (int)(tx * bokehTemplate.width));
-                    int iy = std::min(int(bokehTemplate.height) - 1, (int)(ty * bokehTemplate.height));
-                    float shape = bokehKernelValues[(size_t)iy * bokehTemplate.width + ix];
-                    if (shape <= 0.0f) continue;
+                    //the overlap is where the currentpixel places on the neighbour's bokeh
+                    float bokehOverlapPositionX = 0.5f - 0.5f * currentPixelOffsetX / neighbourBokehRadius; 
+                    float bokehOverlapPositionY = 0.5f - 0.5f * currentPixelOffsetY / neighbourBokehRadius;
+                    int bokehIndexX = std::min(int(bokehTemplate.width) - 1, int((bokehOverlapPositionX * bokehTemplate.width)));
+                    int bokehIndexY = std::min(int(bokehTemplate.height) - 1, int((bokehOverlapPositionY * bokehTemplate.height)));
+                    float neighbourKernelBrightness = bokehKernelValues[bokehIndexY * bokehTemplate.width + bokehIndexX];
+                    if (neighbourKernelBrightness <= 0.0f) continue; //exit loop if the part of the kernel is black so it doesn't affect the bokeh
 
-                    float weight = shape / (radiusQ * radiusQ);                  // a bigger hexagon spreads the same light over more pixels
+                    float weight = neighbourKernelBrightness / (neighbourBokehRadius * neighbourBokehRadius); // a bigger bokeh spreads the same light over more pixels
 
-                    // something behind p must not blur over p when p is sharper than it
-                    if (zDepths[kq] > depthP) weight *= std::min(1.0f, radiusP / radiusQ);
+                    //if neighbour in front then naturally blur is going to be applied to the current pixel
+                    //if neighbour behind current pixel, alter how much blur is applied based on how blurry the current pixel is 
+                    //lets more of the neighbour through the blurrier the current pixel is
+                    if (zDepths[neighbourPixelIndex] > currentPixelDepth) weight *= std::min(1.0f, currentBokehRadius / neighbourBokehRadius);
 
-                    glm::vec3 c = glm::vec3(frameColours[kq].red, frameColours[kq].green, frameColours[kq].blue);
-                    if (radiusQ > 1.5f) {                                        // boost near-white pixels so highlights keep their hexagon shape
-                        float lum = (c.x + c.y + c.z) / 765.0f;
-                        c *= 1.0f + highlightBoost * std::max(0.0f, (lum - 0.85f) / 0.15f);
+                    glm::vec3 neighbourColour = glm::vec3(frameColours[neighbourPixelIndex].red, frameColours[neighbourPixelIndex].green, frameColours[neighbourPixelIndex].blue);
+                    
+                    //boost near-white pixels (brightness over 0.85) so highlights keep their hexagon shape
+                    //otherwise ignore it
+                    if (neighbourBokehRadius > 1.0f) { //only apply if the neighbour actually applied a bokeh
+                        float brightness = (neighbourColour.x + neighbourColour.y + neighbourColour.z) / (3.0f * 255.0f);
+                        neighbourColour *= 1.0f + highlightBoost * std::max(0.0f, (brightness - 0.85f) / 0.15f);
                     }
-                    sum += weight * c;
+                    colourSum += weight * neighbourColour;
                     weightSum += weight;
                 }
             }
 
-            glm::vec3 out = (weightSum > 0.0f) ? sum / weightSum : glm::vec3(frameColours[kp].red, frameColours[kp].green, frameColours[kp].blue);
+            glm::vec3 out = colourSum / weightSum;
+            if (weightSum <= 0.0f) out = glm::vec3(frameColours[currentPixelIndex].red, frameColours[currentPixelIndex].green, frameColours[currentPixelIndex].blue); // if nothing happened return to default
             out = glm::min(out, glm::vec3(255.0f));
             uint32_t colour = (255 << 24) + ((int)out.x << 16) + ((int)out.y << 8) + (int)out.z;
             window.setPixelColour(x, y, colour);
