@@ -6,8 +6,8 @@
 #include <string>
 
 // Define globals for WIDTH and HEIGHT of the window (can be accessed from any renderer)
-extern const int WIDTH = 320;
-extern const int HEIGHT = 240;
+extern const int WIDTH = 640;
+extern const int HEIGHT = 480;
 
 DrawingWindow window = DrawingWindow(WIDTH, HEIGHT);
 RayTracedRenderer rtRenderer = RayTracedRenderer();
